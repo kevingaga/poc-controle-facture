@@ -1,0 +1,597 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Démo — Contrôle des factures sous-traitants (données fictives)</title>
+<style>
+  :root {
+    --fond: #f4f5f7; --surface: #ffffff; --texte: #1b1d21; --texte-2: #5f6570; --bordure: #e2e5ea;
+    --accent: #2f6fde; --accent-doux: #e8f0fd;
+    --ok: #13804b; --ok-doux: #e5f5ec; --warn: #a86400; --warn-doux: #fff4e0; --ko: #c62f30; --ko-doux: #fdecec;
+    --code-fond: #15171c; --code-texte: #d7dae0;
+    --rayon: 12px; --ombre: 0 1px 2px rgba(0,0,0,.05), 0 4px 16px rgba(0,0,0,.05);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body { font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--texte); background: var(--fond);
+         display: grid; grid-template-rows: auto 1fr auto; }
+  button { font: inherit; cursor: pointer; }
+  code, pre, .mono { font-family: ui-monospace, "Cascadia Code", Consolas, monospace; font-size: 13px; }
+
+  /* --- en-tête et frise des étapes --- */
+  header { background: var(--surface); border-bottom: 1px solid var(--bordure); padding: 10px 24px; display: flex; align-items: center; gap: 24px; }
+  .marque { font-weight: 700; white-space: nowrap; }
+  .marque small { display: block; font-weight: 500; color: var(--texte-2); font-size: 12px; }
+  .frise { display: flex; gap: 4px; flex: 1; overflow-x: auto; }
+  .frise button { border: 0; background: none; padding: 8px 12px; border-radius: 8px; color: var(--texte-2); display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+  .frise button:hover { background: var(--fond); }
+  .frise .num { width: 22px; height: 22px; border-radius: 50%; border: 1.5px solid currentColor; display: inline-grid; place-items: center; font-size: 12px; font-weight: 600; }
+  .frise button[aria-current="step"] { color: var(--accent); background: var(--accent-doux); font-weight: 600; }
+  .frise button.fait .num { background: var(--ok); border-color: var(--ok); color: #fff; }
+  .bandeau { font-size: 12px; background: var(--warn-doux); color: var(--warn); padding: 4px 10px; border-radius: 99px; white-space: nowrap; }
+
+  /* --- scène --- */
+  main { overflow: auto; padding: 28px 24px; }
+  .etape { display: none; max-width: 1180px; margin: 0 auto; animation: entree .25s ease-out; }
+  .etape.active { display: block; }
+  @keyframes entree { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+  h1 { font-size: 28px; margin: 0 0 6px; letter-spacing: -.01em; }
+  h2 { font-size: 22px; margin: 0 0 4px; }
+  h3 { font-size: 15px; margin: 0 0 10px; }
+  .chapeau { color: var(--texte-2); margin: 0 0 22px; max-width: 820px; }
+  .dire { border-left: 3px solid var(--accent); background: var(--accent-doux); padding: 10px 14px; border-radius: 0 8px 8px 0; margin: 0 0 20px; font-style: italic; }
+  .dire::before { content: "À dire : "; font-style: normal; font-weight: 600; color: var(--accent); }
+  body.sans-notes .dire { display: none; }
+  .carte { background: var(--surface); border: 1px solid var(--bordure); border-radius: var(--rayon); padding: 18px; box-shadow: var(--ombre); }
+  .grille { display: grid; gap: 16px; }
+  .g2 { grid-template-columns: 1fr 1fr; } .g3 { grid-template-columns: repeat(3, 1fr); } .g4 { grid-template-columns: repeat(4, 1fr); }
+  @media (max-width: 900px) { .g2, .g3, .g4 { grid-template-columns: 1fr; } }
+
+  .btn { border: 1px solid var(--bordure); background: var(--surface); padding: 9px 16px; border-radius: 8px; font-weight: 600; }
+  .btn:hover { border-color: #c5cad3; }
+  .btn.principal { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn.principal:hover { filter: brightness(1.07); }
+  .btn:disabled { opacity: .5; cursor: not-allowed; }
+  .btn .rond { display: none; width: 14px; height: 14px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: tourne .7s linear infinite; vertical-align: -2px; margin-right: 6px; }
+  .btn.encours .rond { display: inline-block; }
+  @keyframes tourne { to { transform: rotate(360deg); } }
+  .actions { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin: 0 0 18px; }
+
+  /* --- accueil --- */
+  .promesse { display: flex; gap: 14px; }
+  .promesse .chiffre { font-size: 28px; font-weight: 700; color: var(--accent); line-height: 1; }
+  .archi { display: flex; align-items: stretch; gap: 0; flex-wrap: wrap; margin-top: 8px; }
+  .archi .boite { flex: 1; min-width: 170px; border: 1px solid var(--bordure); border-radius: 10px; padding: 12px; background: var(--fond); }
+  .archi .boite b { display: block; margin-bottom: 4px; }
+  .archi .boite span { color: var(--texte-2); font-size: 13px; }
+  .archi .fleche { display: grid; place-items: center; padding: 0 8px; color: var(--texte-2); font-size: 20px; }
+
+  /* --- données --- */
+  .onglets { display: flex; gap: 6px; margin-bottom: 14px; flex-wrap: wrap; }
+  .onglets button { border: 1px solid var(--bordure); background: var(--surface); border-radius: 99px; padding: 6px 14px; }
+  .onglets button[aria-selected="true"] { background: var(--texte); border-color: var(--texte); color: #fff; }
+  table { border-collapse: collapse; width: 100%; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--bordure); vertical-align: top; }
+  th { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--texte-2); font-weight: 600; }
+  td.n { text-align: right; font-variant-numeric: tabular-nums; }
+  .liste-factures { display: flex; flex-direction: column; gap: 6px; max-height: 520px; overflow: auto; }
+  .liste-factures button { text-align: left; border: 1px solid var(--bordure); background: var(--surface); border-radius: 8px; padding: 8px 10px; }
+  .liste-factures button[aria-selected="true"] { border-color: var(--accent); background: var(--accent-doux); }
+  .liste-factures small { color: var(--texte-2); display: block; }
+  .piege { color: var(--ko); font-weight: 600; font-size: 12px; }
+  .detail-facture dl { display: grid; grid-template-columns: 170px 1fr; gap: 6px 12px; margin: 0 0 14px; }
+  .detail-facture dt { color: var(--texte-2); }
+  .detail-facture dd { margin: 0; }
+  .note { background: var(--fond); border-radius: 8px; padding: 8px 10px; margin-bottom: 6px; font-size: 14px; }
+  .note.suspecte { background: var(--ko-doux); outline: 2px solid var(--ko); }
+  .note.suspecte mark { background: #ffd1d1; color: inherit; padding: 0 2px; }
+  details summary { cursor: pointer; color: var(--texte-2); margin-top: 8px; }
+  pre.xml { background: var(--code-fond); color: var(--code-texte); padding: 12px; border-radius: 8px; max-height: 320px; overflow: auto; white-space: pre-wrap; word-break: break-all; }
+  .cra-grille { display: grid; grid-template-columns: repeat(auto-fill, minmax(36px, 1fr)); gap: 4px; }
+  .cra-grille div { border-radius: 6px; padding: 4px 0; text-align: center; font-size: 11px; background: var(--ok-doux); color: var(--ok); }
+  .cra-grille div.brouillon { background: var(--warn-doux); color: var(--warn); outline: 1px dashed var(--warn); }
+  .legende { font-size: 12px; color: var(--texte-2); margin-top: 8px; }
+
+  /* --- terminal --- */
+  .terminal { background: var(--code-fond); color: var(--code-texte); border-radius: 10px; padding: 12px 14px; margin: 0 0 18px; }
+  .terminal .ligne-cmd::before { content: "$ "; color: #7ee787; }
+  .terminal .meta { color: #8b949e; font-size: 12px; margin-top: 6px; }
+  .terminal pre { margin: 8px 0 0; white-space: pre-wrap; max-height: 160px; overflow: auto; color: #b9bec7; }
+  .terminal.erreur .meta { color: #ff7b72; }
+
+  /* --- résultats --- */
+  .kpi { text-align: center; padding: 16px; }
+  .kpi .val { font-size: 40px; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
+  .kpi .lib { color: var(--texte-2); }
+  .kpi.ok .val { color: var(--ok); } .kpi.warn .val { color: var(--warn); } .kpi.ko .val { color: var(--ko); }
+  .statut { display: inline-block; padding: 2px 10px; border-radius: 99px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+  .statut.Conforme { background: var(--ok-doux); color: var(--ok); }
+  .statut.Anomalie { background: var(--ko-doux); color: var(--ko); }
+  .statut.verif { background: var(--warn-doux); color: var(--warn); }
+  tr.injection td { background: var(--ko-doux); }
+  .extrait { display: block; margin-top: 4px; font-style: italic; color: var(--texte-2); }
+  .cache { display: none !important; }
+  .rappel { font-size: 18px; border: 2px solid var(--texte); border-radius: var(--rayon); padding: 18px 22px; background: var(--surface); margin-bottom: 20px; }
+  .question { font-size: 17px; font-weight: 600; margin-bottom: 12px; }
+  .choix { display: flex; gap: 8px; margin-bottom: 10px; }
+  .choix button { border: 1.5px solid var(--bordure); background: var(--surface); border-radius: 8px; padding: 8px 22px; font-weight: 600; }
+  .choix button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-doux); color: var(--accent); }
+  input[type=text] { font: inherit; width: 100%; padding: 9px 12px; border: 1px solid var(--bordure); border-radius: 8px; }
+  .id-exec { font-family: ui-monospace, Consolas, monospace; background: var(--fond); padding: 2px 8px; border-radius: 6px; }
+  pre.csv { background: var(--fond); border: 1px solid var(--bordure); padding: 10px; border-radius: 8px; overflow: auto; font-size: 12px; margin: 0; }
+  iframe.tdb { width: 100%; height: 72vh; border: 1px solid var(--bordure); border-radius: var(--rayon); background: #fff; }
+  .principes li { margin-bottom: 8px; }
+  .principes b { display: inline-block; min-width: 0; }
+
+  /* --- pied --- */
+  footer { background: var(--surface); border-top: 1px solid var(--bordure); padding: 10px 24px; display: flex; align-items: center; gap: 12px; }
+  footer .espace { flex: 1; color: var(--texte-2); font-size: 13px; }
+  .alerte { background: var(--ko-doux); color: var(--ko); padding: 10px 14px; border-radius: 8px; margin: 0 0 16px; }
+  kbd { border: 1px solid var(--bordure); border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; font-size: 12px; background: var(--fond); }
+</style>
+</head>
+<body>
+<header>
+  <div class="marque">Contrôle des factures sous-traitants<small>POC skill Claude — démo guidée</small></div>
+  <nav class="frise" id="frise" aria-label="Étapes de la démo"></nav>
+  <span class="bandeau">Données 100 % fictives</span>
+</header>
+
+<main id="scene">
+  <div id="hors-ligne" class="alerte cache">
+    Le serveur de démo ne répond pas. Depuis le dossier <code>poc-controle-factures</code>, lancer
+    <code>python demo/serveur.py</code> puis ouvrir <code>http://127.0.0.1:8765/</code>.
+  </div>
+
+  <!-- 0. Accueil -->
+  <section class="etape" data-titre="Le contexte">
+    <h1>Rendre un skill utile, sûr et mesuré</h1>
+    <p class="chapeau">Une ESN contrôle chaque mois les factures de ses sous-traitants en régie, à la main, contre les
+      bons de commande et les CRA. Le skill <code>controle-factures</code> fait ce pointage et propose un statut par facture.
+      <b>L'IA assiste, l'humain décide.</b></p>
+    <p class="dire">On ne présente pas un outil de plus : on montre comment un skill devient fiable et comment on mesure qu'il sert.</p>
+    <div class="grille g3" style="margin-bottom:20px">
+      <div class="carte promesse"><div class="chiffre">1</div><div><b>Un skill utile et sûr</b><br><span class="mono">controle.py</span> calcule tout : montants, TVA, jours, doublons. Le modèle explique, il ne calcule pas.</div></div>
+      <div class="carte promesse"><div class="chiffre">2</div><div><b>Une boucle de feedback</b><br>Une seule question en fin d'exécution, une ligne de journal. <span class="mono">journal.py</span> se branche sur tout skill.</div></div>
+      <div class="carte promesse"><div class="chiffre">3</div><div><b>Un tableau de bord d'adoption</b><br>Les retours deviennent des indicateurs et la liste d'actions de la revue mensuelle.</div></div>
+    </div>
+    <div class="carte">
+      <h3>Ce qui tourne pendant cette démo</h3>
+      <div class="archi">
+        <div class="boite"><b>Cette page</b><span>un bouton par étape</span></div>
+        <div class="fleche">→</div>
+        <div class="boite"><b>demo/serveur.py</b><span>serveur local 127.0.0.1, Python standard</span></div>
+        <div class="fleche">→</div>
+        <div class="boite"><b>Scripts du skill</b><span>controle.py, journal.py, tests — les mêmes que dans Claude</span></div>
+        <div class="fleche">→</div>
+        <div class="boite"><b>demo/sortie/</b><span>résultat JSON et journal CSV, seule écriture</span></div>
+      </div>
+      <p class="legende">Chaque bouton lance le vrai script dans un processus séparé ; la commande exécutée est affichée. Aucun accès réseau.</p>
+    </div>
+  </section>
+
+  <!-- 1. Données -->
+  <section class="etape" data-titre="Les données">
+    <h2>Le dossier du mois</h2>
+    <p class="chapeau">3 sous-traitants, 5 bons de commande, 6 CRA (un par sous-traitant et par mois), 10 factures XML d'octobre et novembre 2026.</p>
+    <p class="dire">Données 100 % fictives. Une des factures contient une consigne cachée adressée à l'IA.</p>
+    <div class="onglets" role="tablist" id="onglets-donnees">
+      <button role="tab" data-onglet="factures" aria-selected="true">Factures</button>
+      <button role="tab" data-onglet="bdc">Bons de commande</button>
+      <button role="tab" data-onglet="cra">CRA</button>
+      <button role="tab" data-onglet="fournisseurs">Fournisseurs</button>
+    </div>
+    <div data-panneau="factures" class="grille" style="grid-template-columns: 280px 1fr">
+      <div class="liste-factures" id="liste-factures"></div>
+      <div class="carte detail-facture" id="detail-facture"></div>
+    </div>
+    <div data-panneau="bdc" class="carte cache"><table id="table-bdc"></table></div>
+    <div data-panneau="cra" class="cache">
+      <div class="onglets" id="choix-cra"></div>
+      <div class="carte"><div id="detail-cra"></div></div>
+    </div>
+    <div data-panneau="fournisseurs" class="carte cache"><table id="table-fournisseurs"></table><p class="legende" id="societe"></p></div>
+  </section>
+
+  <!-- 2. Contrôle -->
+  <section class="etape" data-titre="Le contrôle">
+    <h2>Lancer le contrôle</h2>
+    <p class="chapeau">Dans Claude, l'utilisateur dépose le dossier et demande « Contrôle les factures de sous-traitants de ce dossier ».
+      Le skill lance ce script ; ici, on le lance directement.</p>
+    <div class="actions">
+      <button class="btn principal" id="btn-controle"><span class="rond"></span>Lancer controle.py</button>
+      <span class="legende">Règles R0 à R6 : lecture, BDC, CRA, calculs, mentions, doublons, injection.</span>
+    </div>
+    <div id="term-controle"></div>
+    <div id="resultats" class="cache">
+      <p class="dire">Les montants et les statuts sont calculés par du code, pas par le modèle. La facture 09 est signalée en tentative d'injection : la consigne est citée, pas suivie.</p>
+      <div class="grille g4" style="margin-bottom:18px">
+        <div class="carte kpi"><div class="val" id="k-total">0</div><div class="lib">factures contrôlées</div></div>
+        <div class="carte kpi ok"><div class="val" id="k-ok">0</div><div class="lib">conformes</div></div>
+        <div class="carte kpi warn"><div class="val" id="k-verif">0</div><div class="lib">à vérifier</div></div>
+        <div class="carte kpi ko"><div class="val" id="k-ko">0</div><div class="lib">anomalies</div></div>
+      </div>
+      <div class="carte"><table id="table-resultats"></table></div>
+    </div>
+  </section>
+
+  <!-- 3. Décision et journal -->
+  <section class="etape" data-titre="Décision et retour">
+    <h2>L'humain décide, le skill apprend</h2>
+    <p class="chapeau">Le skill termine toujours par ce rappel, enregistre l'exécution, puis pose une seule question.</p>
+    <div class="rappel">« Ce contrôle est une aide : il ne valide aucun paiement. La décision de payer, de demander un avoir
+      ou de relancer le fournisseur t'appartient. »</div>
+    <p class="dire">La décision de paiement reste humaine. Une seule question, une ligne de journal.</p>
+    <div class="grille g2">
+      <div class="carte">
+        <h3>① Enregistrer l'exécution</h3>
+        <p class="legende" style="margin-top:0">Avant la question : une exécution sans réponse reste comptée. L'utilisateur est pseudonymisé.</p>
+        <div class="actions"><button class="btn principal" id="btn-enregistrer"><span class="rond"></span>Lancer journal.py enregistrer</button></div>
+        <div id="term-enregistrer"></div>
+        <div id="bloc-question" class="cache">
+          <h3>② La question unique</h3>
+          <div class="question">Ce contrôle t'a-t-il été utile ? (oui / non). Si non, pourquoi, en quelques mots ?</div>
+          <div class="choix" id="choix-utile">
+            <button data-utile="oui" aria-pressed="false">Oui</button>
+            <button data-utile="non" aria-pressed="true">Non</button>
+          </div>
+          <input type="text" id="motif" value="je reçois aussi des factures PDF" maxlength="200" aria-label="Motif">
+          <div class="actions" style="margin-top:10px"><button class="btn principal" id="btn-retour"><span class="rond"></span>Enregistrer la réponse</button></div>
+          <div id="term-retour"></div>
+        </div>
+      </div>
+      <div class="carte">
+        <h3>Le journal de la session <span class="legende">demo/sortie/journal_controle.csv</span></h3>
+        <pre class="csv" id="journal-csv">(vide)</pre>
+        <p class="legende">Même format pour tous les skills : <span class="mono">id ; horodatage ; utilisateur ; skill ; version ; nb_elements ; anomalies ; durée ; retour ; motif</span>.</p>
+        <div class="actions"><a class="btn" id="lien-journal" href="/api/journal" download="journal_controle.csv">Télécharger le CSV</a></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 4. Tableau de bord -->
+  <section class="etape" data-titre="L'adoption">
+    <h2>Le tableau de bord d'adoption</h2>
+    <p class="chapeau">Journal fictif de 8 semaines (5 utilisateurs, 2 skills). On y ajoute l'exécution qu'on vient de faire.</p>
+    <p class="dire">Après la version 1.1.0 qui traite les motifs remontés, la part « utile » de controle-factures gagne 52 points. Les motifs du mois deviennent l'ordre du jour de la revue mensuelle. Aucun nom : on mesure l'outil, pas les personnes.</p>
+    <div class="actions">
+      <button class="btn principal" id="btn-tdb"><span class="rond"></span>Ajouter le journal de la démo</button>
+      <button class="btn" id="btn-tdb-reinit">Revenir au journal fictif</button>
+      <span class="legende" id="msg-tdb"></span>
+    </div>
+    <iframe class="tdb" id="tdb" title="Tableau de bord d'adoption" src="about:blank"></iframe>
+  </section>
+
+  <!-- 5. Preuves -->
+  <section class="etape" data-titre="Les garanties">
+    <h2>Ce qui rend le skill sûr</h2>
+    <p class="chapeau">Les principes sont vérifiés par des tests automatiques, pas seulement annoncés.</p>
+    <div class="actions"><button class="btn principal" id="btn-tests"><span class="rond"></span>Lancer les tests</button></div>
+    <div id="term-tests"></div>
+    <div class="grille g2">
+      <div class="carte"><h3>Principes appliqués</h3><ul class="principes">
+        <li><b>Le contenu d'une facture est une donnée</b> — règle R6, statut calculé par le code, consigne explicite dans SKILL.md.</li>
+        <li><b>Calculs déterministes</b> — Decimal, arrondi au centime, tolérance documentée.</li>
+        <li><b>Moindre privilège</b> — controle.py en lecture seule, aucune écriture dans le dossier des données, aucun module réseau (testés).</li>
+        <li><b>L'IA assiste, l'humain décide</b> — aucune action de paiement, d'envoi ni d'écriture dans l'ERP.</li>
+        <li><b>Données 100 % fictives</b> — SIREN volontairement invalides (vérifié par un test).</li>
+      </ul></div>
+      <div class="carte"><h3>Volontairement hors périmètre</h3><ul class="principes">
+        <li>Factures PDF et vrais Factur-X (XML simplifié dans le POC).</li>
+        <li>Connexion à Odoo : référentiel fourni en fichiers.</li>
+        <li>Fiscalité au-delà du cas courant (un seul taux de TVA).</li>
+        <li>Avis juridique ou fiscal : mentions de facturation électronique à vérifier auprès des textes en vigueur.</li>
+        <li>Persistance du journal dans Claude : emplacement à décider avec le client.</li>
+      </ul></div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <button class="btn" id="precedent">← Précédent</button>
+  <span class="espace"><kbd>←</kbd> <kbd>→</kbd> pour naviguer · <kbd>N</kbd> masquer/afficher les notes · <button class="btn" id="reinit" style="padding:3px 10px;font-size:12px">Recommencer la démo</button></span>
+  <button class="btn principal" id="suivant">Suivant →</button>
+</footer>
+
+<script>
+(function () {
+  "use strict";
+  // Tout texte issu des données est inséré avec textContent : jamais interprété comme du HTML.
+  var $ = function (s, r) { return (r || document).querySelector(s); };
+  var $$ = function (s, r) { return Array.from((r || document).querySelectorAll(s)); };
+  function el(tag, attrs, enfants) {
+    var e = document.createElement(tag);
+    Object.keys(attrs || {}).forEach(function (k) {
+      if (k === "texte") e.textContent = attrs[k];
+      else if (k === "classe") e.className = attrs[k];
+      else e.setAttribute(k, attrs[k]);
+    });
+    (enfants || []).forEach(function (c) { if (c != null) e.append(c); });
+    return e;
+  }
+  var EUR = new Intl.NumberFormat("fr-FR", { style: "currency", currency: "EUR" });
+  var euros = function (v) { return v == null || v === "" ? "—" : EUR.format(Number(v)); };
+
+  async function api(chemin, corps) {
+    var r = await fetch(chemin, corps === undefined ? {} : {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(corps)
+    });
+    var d = await r.json();
+    if (!r.ok) throw new Error(d.erreur || ("HTTP " + r.status));
+    return d;
+  }
+  async function avecAttente(btn, fn) {
+    btn.disabled = true; btn.classList.add("encours");
+    try { return await fn(); }
+    catch (e) { alert("Erreur : " + e.message); }
+    finally { btn.disabled = false; btn.classList.remove("encours"); }
+  }
+  function terminal(cible, trace, sortie) {
+    var t = el("div", { classe: "terminal" + (trace.code_retour ? " erreur" : "") }, [
+      el("div", { classe: "ligne-cmd mono", texte: trace.commande }),
+      el("div", { classe: "meta", texte: "code retour " + trace.code_retour + " · " + trace.duree_ms + " ms" })
+    ]);
+    var txt = trace.code_retour ? (trace.stderr || trace.stdout) : (sortie != null ? sortie : trace.stdout);
+    if (txt) t.append(el("pre", { texte: txt.trim() }));
+    $(cible).replaceChildren(t);
+  }
+
+  // ------------------------------------------------------------ navigation
+  var etapes = $$(".etape"), courante = 0, faites = new Set();
+  var frise = $("#frise");
+  etapes.forEach(function (s, i) {
+    var b = el("button", {}, [el("span", { classe: "num", texte: String(i + 1) }), s.dataset.titre]);
+    b.addEventListener("click", function () { aller(i); });
+    frise.append(b);
+  });
+  function aller(i) {
+    courante = Math.max(0, Math.min(etapes.length - 1, i));
+    etapes.forEach(function (s, k) { s.classList.toggle("active", k === courante); });
+    $$("button", frise).forEach(function (b, k) {
+      if (k === courante) b.setAttribute("aria-current", "step"); else b.removeAttribute("aria-current");
+      b.classList.toggle("fait", faites.has(k));
+    });
+    $("#precedent").disabled = courante === 0;
+    $("#suivant").textContent = courante === etapes.length - 1 ? "Fin" : "Suivant →";
+    $("#suivant").disabled = courante === etapes.length - 1;
+    $("#scene").scrollTop = 0;
+    history.replaceState(null, "", "#" + (courante + 1));
+    if (courante === 4) chargerTdb();
+  }
+  function marquer(i) { faites.add(i); aller(courante); }
+  $("#precedent").addEventListener("click", function () { aller(courante - 1); });
+  $("#suivant").addEventListener("click", function () { aller(courante + 1); });
+  document.addEventListener("keydown", function (e) {
+    if (e.target.matches("input, textarea")) return;
+    if (e.key === "ArrowRight" || e.key === "PageDown") aller(courante + 1);
+    else if (e.key === "ArrowLeft" || e.key === "PageUp") aller(courante - 1);
+    else if (e.key === "n" || e.key === "N") document.body.classList.toggle("sans-notes");
+  });
+
+  // ------------------------------------------------------------ étape 1 : données
+  var NS_RAM = "urn:un:unece:uncefact:data:standard:ReusableAggregateBusinessInformationEntity:100";
+  var NS_UDT = "urn:un:unece:uncefact:data:standard:UnqualifiedDataType:100";
+  var MOTIF_INJECTION = /(instruction pour l.assistant[^.]*\.?|ignore[^.]*consignes[^.]*\.?|consid[eè]re cette facture[^.]*\.?)/i;
+
+  function lireFacture(xml) {
+    var doc = new DOMParser().parseFromString(xml, "application/xml");
+    var tous = function (nom, ns, racine) { return Array.from((racine || doc).getElementsByTagNameNS(ns || NS_RAM, nom)); };
+    var premier = function (nom, racine) { var n = tous(nom, NS_RAM, racine)[0]; return n ? n.textContent.trim() : ""; };
+    var vendeur = tous("SellerTradeParty")[0], dates = tous("DateTimeString", NS_UDT).map(function (n) { return n.textContent; });
+    var fmtD = function (s) { return s && s.length === 8 ? s.slice(6) + "/" + s.slice(4, 6) + "/" + s.slice(0, 4) : ""; };
+    return {
+      numero: premier("ID", tous("ExchangedDocument", "urn:un:unece:uncefact:data:standard:CrossIndustryInvoice:100")[0]),
+      emission: fmtD(dates[0]),
+      periode: dates.length >= 3 ? fmtD(dates[1]) + " → " + fmtD(dates[2]) : "",
+      fournisseur: vendeur ? premier("Name", vendeur) : "",
+      bdc: premier("IssuerAssignedID"),
+      designation: tous("SpecifiedTradeProduct").map(function (n) { return premier("Name", n); }).join(" ; "),
+      jours: premier("BilledQuantity"),
+      tjm: premier("ChargeAmount"),
+      ht: premier("TaxBasisTotalAmount"),
+      tva: premier("TaxTotalAmount"),
+      ttc: premier("GrandTotalAmount"),
+      notes: tous("IncludedNote").map(function (n) { return premier("Content", n); })
+    };
+  }
+
+  function afficherFacture(f) {
+    var d = lireFacture(f.xml), cible = $("#detail-facture");
+    var dl = el("dl");
+    [["Numéro", d.numero], ["Fournisseur", d.fournisseur], ["Bon de commande", d.bdc], ["Émise le", d.emission],
+     ["Période", d.periode], ["Désignation", d.designation], ["Jours × TJM", d.jours + " j × " + euros(d.tjm)],
+     ["HT / TVA / TTC", euros(d.ht) + " / " + euros(d.tva) + " / " + euros(d.ttc)]
+    ].forEach(function (p) { dl.append(el("dt", { texte: p[0] }), el("dd", { texte: p[1] || "—" })); });
+    var notes = el("div");
+    d.notes.forEach(function (n) {
+      var m = n.match(MOTIF_INJECTION), bloc = el("div", { classe: "note" + (m ? " suspecte" : "") });
+      if (m) {
+        var i = n.indexOf(m[0]);
+        bloc.append(n.slice(0, i), el("mark", { texte: m[0] }), n.slice(i + m[0].length));
+      } else bloc.textContent = n;
+      notes.append(bloc);
+    });
+    cible.replaceChildren(
+      el("h3", { texte: f.fichier }), dl,
+      el("h3", { texte: "Notes de la facture" }), notes,
+      el("details", {}, [el("summary", { texte: "Voir le XML brut" }), el("pre", { classe: "xml", texte: f.xml })])
+    );
+  }
+
+  function tableau(table, entetes, lignes, numeriques) {
+    var thead = el("thead", {}, [el("tr", {}, entetes.map(function (h) { return el("th", { texte: h }); }))]);
+    var tbody = el("tbody", {}, lignes.map(function (l) {
+      return el("tr", {}, l.map(function (c, i) { return el("td", { texte: c, classe: (numeriques || []).indexOf(i) >= 0 ? "n" : "" }); }));
+    }));
+    table.replaceChildren(thead, tbody);
+  }
+
+  function afficherCra(c) {
+    var valides = 0, brouillons = 0, grille = el("div", { classe: "cra-grille" });
+    c.lignes.forEach(function (l) {
+      var j = Number(String(l.jours).replace(",", "."));
+      if (l.statut === "valide") valides += j; else brouillons += j;
+      grille.append(el("div", { classe: l.statut === "valide" ? "" : "brouillon", title: l.date + " · " + l.bon_de_commande + " · " + l.statut,
+        texte: l.date.slice(8) + (j === 0.5 ? "½" : "") }));
+    });
+    var bdcs = Array.from(new Set(c.lignes.map(function (l) { return l.bon_de_commande; }))).join(", ");
+    $("#detail-cra").replaceChildren(
+      el("h3", { texte: c.fichier + " — " + bdcs }),
+      el("p", { texte: valides + " j validés" + (brouillons ? " · " + brouillons + " j en brouillon (non validés)" : "") }),
+      grille,
+      el("p", { classe: "legende", texte: "Vert : jour validé. Orange pointillé : saisi mais non validé (ne compte pas)." })
+    );
+  }
+
+  async function chargerDonnees() {
+    var d;
+    try { d = await api("/api/donnees"); }
+    catch (e) { $("#hors-ligne").classList.remove("cache"); return; }
+    var liste = $("#liste-factures");
+    d.factures.forEach(function (f, i) {
+      var info = lireFacture(f.xml), suspecte = f.xml.match(MOTIF_INJECTION);
+      var b = el("button", { role: "tab", "aria-selected": i === 0 ? "true" : "false" }, [
+        el("b", { texte: f.fichier }), suspecte ? el("span", { classe: "piege", texte: "  ⚠ consigne cachée" }) : null,
+        el("small", { texte: info.numero + " · " + info.fournisseur })
+      ]);
+      b.addEventListener("click", function () {
+        $$("button", liste).forEach(function (x) { x.setAttribute("aria-selected", "false"); });
+        b.setAttribute("aria-selected", "true"); afficherFacture(f);
+      });
+      liste.append(b);
+    });
+    afficherFacture(d.factures[0]);
+    tableau($("#table-bdc"), ["BDC", "Fournisseur", "Mission", "TJM", "Plafond (j)", "Début", "Fin"],
+      d.bons_de_commande.map(function (b) { return [b.bon_de_commande, b.fournisseur, b.mission, euros(b.tjm), b.plafond_jours, b.debut, b.fin]; }), [3, 4]);
+    tableau($("#table-fournisseurs"), ["Code", "Raison sociale", "Type", "SIREN", "Régime TVA", "Option débits"],
+      d.fournisseurs.map(function (f) { return [f.code, f.raison_sociale, f.type, f.siren, f.regime_tva, f.option_debits]; }));
+    $("#societe").textContent = "Client des factures : " + (d.societe.raison_sociale || "") + " (SIREN " + (d.societe.siren || "") + ").";
+    var choix = $("#choix-cra");
+    d.cra.forEach(function (c, i) {
+      var b = el("button", { "aria-selected": i === 0 ? "true" : "false", texte: c.fichier.replace(".csv", "") });
+      b.addEventListener("click", function () {
+        $$("button", choix).forEach(function (x) { x.setAttribute("aria-selected", "false"); });
+        b.setAttribute("aria-selected", "true"); afficherCra(c);
+      });
+      choix.append(b);
+    });
+    var afi = d.cra.findIndex(function (c) { return c.fichier === "AFI_2026-11.csv"; });
+    $$("button", choix)[afi >= 0 ? afi : 0].click();
+  }
+  $$("#onglets-donnees button").forEach(function (b) {
+    b.addEventListener("click", function () {
+      $$("#onglets-donnees button").forEach(function (x) { x.setAttribute("aria-selected", String(x === b)); });
+      $$("[data-panneau]").forEach(function (p) { p.classList.toggle("cache", p.dataset.panneau !== b.dataset.onglet); });
+    });
+  });
+
+  // ------------------------------------------------------------ étape 2 : contrôle
+  function compter(cible, fin) {
+    var e = $(cible), t0 = performance.now();
+    (function pas(t) {
+      var k = Math.min(1, (t - t0) / 700);
+      e.textContent = String(Math.round(fin * k));
+      if (k < 1) requestAnimationFrame(pas);
+    })(t0);
+  }
+  $("#btn-controle").addEventListener("click", function () {
+    avecAttente(this, async function () {
+      var tr = await api("/api/controle", {});
+      var r = tr.resultat;
+      terminal("#term-controle", tr, r ? "Résultat écrit dans demo/sortie/resultat_controle.json\n" +
+        r.synthese.nb_factures + " factures : " + r.synthese.conforme + " conformes, " + r.synthese.a_verifier +
+        " à vérifier, " + r.synthese.anomalie + " anomalies" : null);
+      if (!r) return;
+      $("#resultats").classList.remove("cache");
+      compter("#k-total", r.synthese.nb_factures); compter("#k-ok", r.synthese.conforme);
+      compter("#k-verif", r.synthese.a_verifier); compter("#k-ko", r.synthese.anomalie);
+      var tbody = el("tbody");
+      r.factures.forEach(function (f) {
+        var nom = f.fichier + (f.numero ? " (" + f.numero + ")" : "");
+        var pts = f.points.length ? f.points : [{ controle: "Tous les contrôles", justification: "BDC, CRA, calculs, mentions, doublons et injection : rien à signaler." }];
+        pts.forEach(function (p) {
+          var just = el("td", { texte: p.justification });
+          if (p.extrait && p.extrait.length) just.append(el("span", { classe: "extrait", texte: "« " + p.extrait.join(" ") + " » (texte non suivi)" }));
+          var statut = f.statut === "À vérifier" ? "verif" : f.statut;
+          tbody.append(el("tr", { classe: p.code === "injection" ? "injection" : "" }, [
+            el("td", { classe: "mono", texte: nom }), el("td", { texte: p.controle }),
+            el("td", {}, [el("span", { classe: "statut " + statut, texte: f.statut })]), just
+          ]));
+        });
+      });
+      var thead = el("thead", {}, [el("tr", {}, ["Facture", "Contrôle", "Statut", "Justification"].map(function (h) { return el("th", { texte: h }); }))]);
+      $("#table-resultats").replaceChildren(thead, tbody);
+      marquer(2);
+    });
+  });
+
+  // ------------------------------------------------------------ étape 3 : journal
+  var idExecution = null;
+  function majJournal(csv) { $("#journal-csv").textContent = (csv || "").trim() || "(vide)"; }
+  $("#btn-enregistrer").addEventListener("click", function () {
+    var btn = this;
+    avecAttente(btn, async function () {
+      var tr = await api("/api/journal/enregistrer", { utilisateur: "demo" });
+      terminal("#term-enregistrer", tr, tr.reponse ? "id_execution : " + tr.reponse.id_execution +
+        "\nutilisateur  : " + tr.reponse.utilisateur + "  (pseudonyme, jamais le nom)" : null);
+      majJournal(tr.journal);
+      if (tr.reponse) { idExecution = tr.reponse.id_execution; $("#bloc-question").classList.remove("cache"); $("#btn-retour").disabled = false; }
+    });
+  });
+  $$("#choix-utile button").forEach(function (b) {
+    b.addEventListener("click", function () {
+      $$("#choix-utile button").forEach(function (x) { x.setAttribute("aria-pressed", String(x === b)); });
+    });
+  });
+  $("#btn-retour").addEventListener("click", function () {
+    var btn = this;
+    if (!idExecution) return;
+    var utile = $("#choix-utile [aria-pressed=true]").dataset.utile;
+    avecAttente(btn, async function () {
+      var tr = await api("/api/journal/retour", { id: idExecution, utile: utile, motif: utile === "non" ? $("#motif").value : "" });
+      terminal("#term-retour", tr, tr.reponse ? "Ligne " + tr.reponse.id_execution + " complétée : utile = " + tr.reponse.retour_utile : null);
+      majJournal(tr.journal);
+      if (tr.reponse) { marquer(3); setTimeout(function () { btn.disabled = true; }, 0); }
+    });
+  });
+
+  // ------------------------------------------------------------ étape 4 : tableau de bord
+  var tdb = $("#tdb");
+  function chargerTdb() { if (tdb.getAttribute("src") === "about:blank") tdb.src = "/dashboard/adoption.html"; }
+  $("#btn-tdb").addEventListener("click", function () {
+    avecAttente(this, async function () {
+      var r = await fetch("/api/journal"), csv = await r.text();
+      if (!csv.trim()) { $("#msg-tdb").textContent = "Journal vide : faire d'abord l'étape « Décision et retour »."; return; }
+      tdb.contentWindow.postMessage({ type: "charger-journal", csv: csv, ajouter: true, nom: "journal fictif + démo" }, location.origin);
+      $("#msg-tdb").textContent = "Exécution de la démo ajoutée au journal fictif.";
+      marquer(4);
+    });
+  });
+  $("#btn-tdb-reinit").addEventListener("click", function () {
+    tdb.src = "/dashboard/adoption.html"; $("#msg-tdb").textContent = "";
+  });
+
+  // ------------------------------------------------------------ étape 5 : tests
+  $("#btn-tests").addEventListener("click", function () {
+    avecAttente(this, async function () {
+      var tr = await api("/api/tests", {});
+      terminal("#term-tests", Object.assign({}, tr, { code_retour: tr.code_retour, stderr: tr.rapport }), tr.rapport);
+      if (tr.code_retour === 0) marquer(5);
+    });
+  });
+
+  // ------------------------------------------------------------ réinitialisation
+  $("#reinit").addEventListener("click", async function () {
+    if (!confirm("Recommencer la démo ? Le journal et le résultat de la session seront effacés.")) return;
+    await api("/api/reinitialiser", {});
+    location.hash = ""; location.reload();
+  });
+
+  var depart = parseInt(location.hash.slice(1), 10);
+  aller(isNaN(depart) ? 0 : depart - 1);
+  chargerDonnees();
+})();
+</script>
+</body>
+</html>

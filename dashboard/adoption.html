@@ -1,0 +1,996 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Adoption des skills Claude — tableau de bord (données fictives)</title>
+<style>
+  .viz-root {
+    color-scheme: light;
+    --page: #f9f9f9;
+    --surface-1: #ffffff;
+    --texte: #191919;
+    --texte-2: #666666;
+    --grille: #e7e7e7;
+    --axe: #c2c2c2;
+    --bordure: rgba(11, 11, 11, 0.10);
+    --lavis: rgba(11, 11, 11, 0.04);
+    --serie-1: #257de0; --serie-2: #f47230; --serie-3: #00b894; --serie-4: #f2a600;
+    --serie-5: #ee7fac; --serie-6: #008a17; --serie-7: #6a4ce2; --serie-8: #ec4647;
+    --serie-autre: #9c9c9c;
+    --hausse-bonne: #006c10;
+    --baisse-mauvaise: #dc3c3d;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:where(:not([data-theme="light"])) .viz-root {
+      color-scheme: dark;
+      --page: #0b0b0b; --surface-1: #191919; --texte: #efefef; --texte-2: #9c9c9c;
+      --grille: #303030; --axe: #474747; --bordure: rgba(255, 255, 255, 0.10); --lavis: rgba(255, 255, 255, 0.05);
+      --serie-1: #338ced; --serie-2: #e76624; --serie-3: #00a888; --serie-4: #d28e05;
+      --serie-5: #e24d8b; --serie-6: #0aac23; --serie-7: #9887ef; --serie-8: #eb6263;
+      --hausse-bonne: #53c556;
+    }
+  }
+  :root[data-theme="dark"] .viz-root {
+    color-scheme: dark;
+    --page: #0b0b0b; --surface-1: #191919; --texte: #efefef; --texte-2: #9c9c9c;
+    --grille: #303030; --axe: #474747; --bordure: rgba(255, 255, 255, 0.10); --lavis: rgba(255, 255, 255, 0.05);
+    --serie-1: #338ced; --serie-2: #e76624; --serie-3: #00a888; --serie-4: #d28e05;
+    --serie-5: #e24d8b; --serie-6: #0aac23; --serie-7: #9887ef; --serie-8: #eb6263;
+    --hausse-bonne: #53c556;
+  }
+
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; }
+  .viz-root {
+    min-height: 100vh; background: var(--page); color: var(--texte);
+    font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  .page { max-width: 1180px; margin: 0 auto; padding: 24px 20px 48px; }
+  .bandeau {
+    display: inline-block; margin: 0 0 10px; padding: 3px 10px; border-radius: 999px;
+    border: 1px solid var(--bordure); background: var(--surface-1); color: var(--texte-2); font-size: 13px;
+  }
+  h1 { margin: 0; font-size: 26px; font-weight: 650; }
+  h2 { margin: 0 0 2px; font-size: 16px; font-weight: 600; }
+  .sous-titre, .aide { margin: 2px 0 0; color: var(--texte-2); font-size: 13.5px; }
+
+  .filtres { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 20px 0 16px; }
+  .segment { display: inline-flex; border: 1px solid var(--bordure); border-radius: 8px; overflow: hidden; background: var(--surface-1); }
+  .segment button { border: 0; background: transparent; color: var(--texte); padding: 7px 12px; font: inherit; font-size: 14px; cursor: pointer; }
+  .segment button + button { border-left: 1px solid var(--bordure); }
+  .segment button[aria-checked="true"] { background: var(--lavis); font-weight: 600; }
+  .segment button:focus-visible, .bouton:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--serie-1); outline-offset: 2px; }
+  .bouton {
+    display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--bordure); border-radius: 8px;
+    background: var(--surface-1); color: var(--texte); padding: 7px 12px; font: inherit; font-size: 14px; cursor: pointer;
+  }
+  .bouton input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+  #message { color: var(--texte-2); font-size: 13.5px; }
+  #message.erreur { color: var(--baisse-mauvaise); }
+
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; }
+  .carte { background: var(--surface-1); border: 1px solid var(--bordure); border-radius: 12px; padding: 16px 18px; }
+  .kpi .libelle { color: var(--texte-2); font-size: 13.5px; }
+  .kpi .valeur { font-size: 32px; font-weight: 600; margin: 2px 0; }
+  .kpi .detail { color: var(--texte-2); font-size: 13px; }
+  .kpi .delta { font-size: 13px; font-weight: 600; margin-top: 4px; }
+  .delta.hausse { color: var(--hausse-bonne); }
+  .delta.baisse { color: var(--baisse-mauvaise); }
+  .delta.stable { color: var(--texte-2); }
+
+  .a-traiter { margin-top: 12px; }
+  .a-traiter ol { list-style: none; margin: 12px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+  .a-traiter li { border: 1px solid var(--bordure); border-radius: 10px; padding: 12px 14px; display: grid; grid-template-columns: 30px 1fr; gap: 4px 10px; }
+  .a-traiter .rang { grid-row: span 3; width: 26px; height: 26px; border-radius: 50%; background: var(--lavis); border: 1px solid var(--bordure); display: grid; place-items: center; font-weight: 650; font-size: 14px; }
+  .a-traiter .titre { font-weight: 600; }
+  .a-traiter .meta { color: var(--texte-2); font-size: 13px; }
+  .a-traiter q { font-size: 13.5px; color: var(--texte); quotes: "« " " »"; }
+  .vide { color: var(--texte-2); font-size: 14px; margin: 10px 0 0; }
+
+  .grille { display: grid; grid-template-columns: repeat(auto-fit, minmax(440px, 1fr)); gap: 12px; margin-top: 12px; }
+  .legende { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 10px 0 4px; font-size: 13px; color: var(--texte-2); }
+  .legende span.cle { display: inline-flex; align-items: center; gap: 6px; }
+  .pastille { display: inline-block; width: 10px; height: 10px; border-radius: 2px; flex: none; }
+  .trait { display: inline-block; width: 16px; height: 2px; border-radius: 1px; flex: none; }
+  .graphe svg { display: block; width: 100%; height: auto; overflow: visible; }
+  .graphe text { font-family: inherit; }
+  .axe { fill: var(--texte-2); font-size: 11px; font-variant-numeric: tabular-nums; }
+  .etiquette { fill: var(--texte); font-size: 12px; }
+  .etiquette-2 { fill: var(--texte-2); font-size: 11px; }
+  .ligne-grille { stroke: var(--grille); stroke-width: 1; }
+  .ligne-axe { stroke: var(--axe); stroke-width: 1; }
+  .ligne-ref { stroke: var(--texte-2); stroke-width: 1.5; stroke-dasharray: 6 4; }
+  .curseur { stroke: var(--axe); stroke-width: 1; }
+  .zone { fill: transparent; cursor: default; }
+  .zone:focus { outline: none; }
+  .zone:focus-visible { fill: var(--lavis); }
+
+  details { margin-top: 8px; font-size: 13.5px; }
+  summary { cursor: pointer; color: var(--texte-2); }
+  table { border-collapse: collapse; margin-top: 8px; width: 100%; font-variant-numeric: tabular-nums; }
+  th, td { text-align: right; padding: 4px 8px; border-bottom: 1px solid var(--grille); }
+  th:first-child, td:first-child { text-align: left; }
+  th { color: var(--texte-2); font-weight: 600; }
+
+  #infobulle {
+    position: absolute; z-index: 10; pointer-events: none; max-width: 320px;
+    background: var(--surface-1); color: var(--texte); border: 1px solid var(--bordure); border-radius: 8px;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12); padding: 8px 10px; font-size: 13px;
+  }
+  #infobulle strong { display: block; margin-bottom: 4px; }
+  #infobulle div { display: flex; align-items: center; gap: 6px; }
+
+  footer { margin-top: 28px; color: var(--texte-2); font-size: 13.5px; }
+  footer h2 { color: var(--texte); font-size: 15px; margin-top: 18px; }
+  footer ul { padding-left: 18px; }
+  footer table { max-width: 760px; }
+  footer td, footer th { text-align: left; }
+  .principe { font-weight: 600; color: var(--texte); }
+</style>
+</head>
+<body class="viz-root">
+<div class="page">
+  <header>
+    <p class="bandeau" id="bandeau">Données 100 % fictives — démonstrateur</p>
+    <h1>Adoption des skills Claude</h1>
+    <p class="sous-titre" id="source"></p>
+  </header>
+
+  <div class="filtres">
+    <div class="segment" role="radiogroup" aria-label="Skill affiché" id="filtre-skill"></div>
+    <label class="bouton">Charger un journal CSV<input type="file" id="fichier" accept=".csv,text/csv"></label>
+    <button type="button" class="bouton" id="reinit" hidden>Revenir au journal fictif</button>
+    <span id="message" role="status"></span>
+  </div>
+
+  <section class="kpis" id="kpis" aria-label="Indicateurs clés"></section>
+
+  <section class="carte a-traiter" aria-labelledby="t-a-traiter">
+    <h2 id="t-a-traiter">À traiter ce mois-ci</h2>
+    <p class="aide">Les 3 motifs de « non utile » les plus fréquents sur les 4 dernières semaines du journal, à passer en revue mensuelle.</p>
+    <div id="a-traiter"></div>
+  </section>
+
+  <section class="grille">
+    <article class="carte" id="c-actifs">
+      <h2>Utilisateurs actifs par semaine</h2>
+      <p class="aide">Personnes distinctes (pseudonymes) ayant lancé le skill au moins une fois dans la semaine.</p>
+      <div class="legende"></div><div class="graphe"></div>
+      <details><summary>Voir les données</summary><div class="table"></div></details>
+    </article>
+    <article class="carte" id="c-executions">
+      <h2>Exécutions par semaine</h2>
+      <p class="aide">Nombre de lancements, par skill.</p>
+      <div class="legende"></div><div class="graphe"></div>
+      <details><summary>Voir les données</summary><div class="table"></div></details>
+    </article>
+    <article class="carte" id="c-retours">
+      <h2>Taux de retour et part « utile »</h2>
+      <p class="aide">Taux de retour : exécutions avec une réponse ÷ exécutions. Part « utile » : « oui » ÷ réponses.</p>
+      <div class="legende"></div><div class="graphe"></div>
+      <details><summary>Voir les données</summary><div class="table"></div></details>
+    </article>
+    <article class="carte" id="c-motifs">
+      <h2>Motifs de « non utile », regroupés</h2>
+      <p class="aide">Réponses « non » sur toute la période, classées par thème (règles en bas de page).</p>
+      <div class="legende"></div><div class="graphe"></div>
+      <details><summary>Voir les données</summary><div class="table"></div></details>
+    </article>
+    <article class="carte" id="c-anomalies">
+      <h2>Anomalies détectées par type</h2>
+      <p class="aide">Points relevés par les skills de contrôle (anomalies et points « à vérifier »), toutes exécutions confondues.</p>
+      <div class="legende"></div><div class="graphe"></div>
+      <details><summary>Voir les données</summary><div class="table"></div></details>
+    </article>
+  </section>
+
+  <footer>
+    <p class="principe">Aucun classement nominatif : on mesure les outils, pas les personnes. Les pseudonymes ne sont jamais affichés.</p>
+    <h2>Définitions</h2>
+    <ul>
+      <li><strong>Exécution</strong> : une ligne du journal (un lancement de skill).</li>
+      <li><strong>Utilisateur actif</strong> : pseudonyme distinct ayant au moins une exécution dans la semaine. Les exécutions « anonyme » comptent dans les exécutions, pas dans les utilisateurs actifs.</li>
+      <li><strong>Taux de retour</strong> : exécutions dont la question « Ce contrôle t'a-t-il été utile ? » a reçu oui ou non, divisées par le nombre d'exécutions.</li>
+      <li><strong>Part « utile »</strong> : réponses « oui » divisées par le nombre de réponses.</li>
+      <li><strong>Évolution</strong> : comparaison de la seconde moitié de la période avec la première (en points de pourcentage).</li>
+      <li><strong>À traiter ce mois-ci</strong> : les 3 thèmes de motifs « non utile » les plus fréquents sur les 28 derniers jours du journal (à égalité, le plus récent d'abord).</li>
+      <li><strong>Lignes verticales en pointillés</strong> : mise en service d'une nouvelle version d'un skill (lue dans la colonne <code>version</code>).</li>
+    </ul>
+    <h2>Regroupement des motifs</h2>
+    <p>Un motif est classé dans le premier thème dont un mot-clé apparaît (sans tenir compte des accents ni des majuscules). Pour ajuster, modifier la liste <code>THEMES_MOTIFS</code> dans cette page.</p>
+    <div id="table-themes"></div>
+    <h2>Confidentialité</h2>
+    <p>Le journal chargé avec le bouton « Charger un journal CSV » est lu par votre navigateur, sur votre poste. Rien n'est envoyé : cette page ne fait aucun appel réseau.</p>
+  </footer>
+</div>
+<div id="infobulle" role="tooltip" hidden></div>
+
+<script type="text/csv" id="journal-fictif">@@JOURNAL-DEBUT@@
+id_execution;horodatage;utilisateur;skill;version;nb_elements;anomalies;duree_s;retour_utile;motif
+20261019T155000-a43a97;2026-10-19T15:50:00+01:00;u-dfe34d;dossier-competences;1.2.0;1;;40;non;trop long à relire
+20261020T114900-d4a02c;2026-10-20T11:49:00+01:00;u-b515a6;dossier-competences;1.2.0;1;;73;;
+20261020T122600-622b65;2026-10-20T12:26:00+01:00;u-9b5148;controle-factures;1.0.0;5;mention_facturation_electronique=1;127;oui;
+20261021T110000-7b5e7d;2026-10-21T11:00:00+01:00;u-9b5148;controle-factures;1.0.0;4;;191;;
+20261021T124900-a3c34c;2026-10-21T12:49:00+01:00;u-954ccd;dossier-competences;1.2.0;1;;111;oui;
+20261021T160900-d60040;2026-10-21T16:09:00+01:00;u-954ccd;dossier-competences;1.2.0;1;;152;non;trop générique, pas adapté au client
+20261022T104300-c9e378;2026-10-22T10:43:00+01:00;u-b515a6;dossier-competences;1.2.0;1;;184;oui;
+20261022T135100-a24efa;2026-10-22T13:51:00+01:00;u-8c3d97;dossier-competences;1.2.0;1;;192;oui;
+20261022T173800-af918d;2026-10-22T17:38:00+01:00;u-b515a6;dossier-competences;1.2.0;1;;173;oui;
+20261026T132600-331072;2026-10-26T13:26:00+01:00;u-954ccd;dossier-competences;1.2.0;1;;53;non;trop générique, pas adapté au client
+20261026T144700-d9e79f;2026-10-26T14:47:00+01:00;u-b515a6;dossier-competences;1.2.0;1;;95;;
+20261027T083500-71d35f;2026-10-27T08:35:00+01:00;u-dfe34d;dossier-competences;1.2.0;1;;78;;
+20261027T101200-fb33c1;2026-10-27T10:12:00+01:00;u-8c3d97;dossier-competences;1.2.0;1;;189;oui;
+20261027T161000-fcf166;2026-10-27T16:10:00+01:00;u-dfe34d;dossier-competences;1.2.0;1;;125;oui;
+20261027T165900-5e9624;2026-10-27T16:59:00+01:00;u-8c3d97;controle-factures;1.0.0;10;calcul_tva=1|cra_absent=1|doublon=1|sous_facturation=1;139;non;faux positif sur une mention de TVA
+20261028T110800-949067;2026-10-28T11:08:00+01:00;u-9b5148;controle-factures;1.0.0;10;calcul_tva=1|doublon=1|mention_293b=1|mention_facturation_electronique=2|sous_facturation=1;299;oui;
+20261028T112000-b80519;2026-10-28T11:20:00+01:00;u-8c3d97;dossier-competences;1.2.0;1;;179;;
+20261028T134000-053dfb;2026-10-28T13:40:00+01:00;u-dfe34d;dossier-competences;1.2.0;1;;128;oui;
+20261028T182700-591100;2026-10-28T18:27:00+01:00;u-8c3d97;controle-factures;1.0.0;12;calcul_tva=1|ecart_cra=1|mention_facturation_electronique=2|plafond_bdc=1|sous_facturation=3|tjm_bdc=2;283;non;trop de faux positifs sur les sous-facturations
+20261029T091400-3be242;2026-10-29T09:14:00+01:00;u-b515a6;dossier-competences;1.2.0;1;;52;oui;
+20261102T101200-9cea16;2026-11-02T10:12:00+01:00;u-dfe34d;dossier-competences;1.2.0;1;;159;oui;
+20261102T105000-a4c12c;2026-11-02T10:50:00+01:00;u-8c3d97;controle-factures;1.0.0;11;ecart_cra=1|mention_facturation_electronique=2|plafond_bdc=1|sous_facturation=2|tjm_bdc=1;176;non;trop de faux positifs sur les sous-facturations
+20261102T134500-b13f8b;2026-11-02T13:45:00+01:00;u-8c3d97;controle-factures;1.0.0;9;doublon=1|mention_293b=1|mention_facturation_electronique=1|sous_facturation=1;329;non;je dois redéposer les CRA à chaque fois
+20261103T091800-bcdac1;2026-11-03T09:18:00+01:00;u-9b5148;controle-factures;1.0.0;6;ecart_cra=1;146;;
+20261103T092200-5017c8;2026-11-03T09:22:00+01:00;u-b515a6;dossier-competences;1.2.0;1;;170;non;trop générique, pas adapté au client
+20261104T100500-149e27;2026-11-04T10:05:00+01:00;u-954ccd;dossier-competences;1.2.0;1;;85;oui;
+20261104T104600-d5e77d;2026-11-04T10:46:00+01:00;u-954ccd;dossier-competences;1.2.0;1;;98;;
+20261104T110800-6e647c;2026-11-04T11:08:00+01:00;u-9b5148;controle-factures;1.0.0;10;cra_absent=1|mention_facturation_electronique=1;374;oui;
+20261104T173300-f880bf;2026-11-04T17:33:00+01:00;u-dfe34d;dossier-competences;1.2.0;1;;127;oui;
+20261105T085200-92bb85;2026-11-05T08:52:00+01:00;u-dfe34d;dossier-competences;1.2.0;1;;102;;
+20261106T172300-687e2e;2026-11-06T17:23:00+01:00;u-954ccd;controle-factures;1.0.0;3;calcul_tva=1|cra_absent=1;272;non;rapport trop long, je ne lis que le tableau
+20261110T091800-493a12;2026-11-10T09:18:00+01:00;u-8c3d97;dossier-competences;1.2.0;1;;105;;
+20261110T100300-2481c9;2026-11-10T10:03:00+01:00;u-b515a6;dossier-competences;1.2.0;1;;149;;
+20261110T100900-41f02f;2026-11-10T10:09:00+01:00;u-954ccd;dossier-competences;1.2.0;1;;61;;
+20261110T102400-9426da;2026-11-10T10:24:00+01:00;u-954ccd;dossier-competences;1.2.0;1;;173;non;mise en forme différente du modèle maison
+20261111T154100-0aedbb;2026-11-11T15:41:00+01:00;u-dfe34d;dossier-competences;1.2.0;1;;188;oui;
+20261112T095200-64cade;2026-11-12T09:52:00+01:00;u-8c3d97;dossier-competences;1.2.0;1;;171;;
+20261112T153000-3f2abe;2026-11-12T15:30:00+01:00;u-9b5148;controle-factures;1.0.0;10;cra_absent=2|mention_facturation_electronique=4|sous_facturation=1;201;oui;
+20261112T172900-aba4e9;2026-11-12T17:29:00+01:00;u-9b5148;controle-factures;1.0.0;7;mention_293b=1|mention_facturation_electronique=1|tjm_bdc=1;349;;
+20261113T153700-eb9427;2026-11-13T15:37:00+01:00;u-954ccd;dossier-competences;1.2.0;1;;111;;
+20261113T171300-8f7cbc;2026-11-13T17:13:00+01:00;u-9b5148;controle-factures;1.0.0;3;mention_293b=1;154;non;je dois redéposer les CRA à chaque fois
+20261116T083200-09f294;2026-11-16T08:32:00+01:00;u-9b5148;controle-factures;1.0.0;10;mention_facturation_electronique=3|sous_facturation=2;174;;
+20261116T165300-3f42d5;2026-11-16T16:53:00+01:00;u-dfe34d;dossier-competences;1.2.0;1;;79;oui;
+20261117T134200-2471ee;2026-11-17T13:42:00+01:00;u-8c3d97;controle-factures;1.0.0;4;calcul_tva=2|sous_facturation=1;306;oui;
+20261117T180100-20d862;2026-11-17T18:01:00+01:00;u-b515a6;dossier-competences;1.2.0;1;;66;oui;
+20261118T095200-9967ee;2026-11-18T09:52:00+01:00;u-954ccd;dossier-competences;1.2.0;1;;142;;
+20261119T141800-f0713b;2026-11-19T14:18:00+01:00;u-954ccd;dossier-competences;1.2.0;1;;142;;
+20261120T145500-9680c1;2026-11-20T14:55:00+01:00;u-954ccd;dossier-competences;1.2.0;1;;141;;
+20261120T171400-7eed5a;2026-11-20T17:14:00+01:00;u-dfe34d;dossier-competences;1.2.0;1;;76;;
+20261123T085800-0dae4d;2026-11-23T08:58:00+01:00;u-dfe34d;dossier-competences;1.2.0;1;;155;oui;
+20261123T170000-7b46f9;2026-11-23T17:00:00+01:00;u-9b5148;controle-factures;1.1.0;7;mention_293b=1|sous_facturation=1|tjm_bdc=1;229;oui;
+20261123T170500-b5b760;2026-11-23T17:05:00+01:00;u-8c3d97;dossier-competences;1.2.0;1;;171;;
+20261124T123600-f435bd;2026-11-24T12:36:00+01:00;u-dfe34d;dossier-competences;1.2.0;1;;186;;
+20261124T180700-6a77fd;2026-11-24T18:07:00+01:00;u-8c3d97;controle-factures;1.1.0;9;cra_absent=1|ecart_cra=1|mention_facturation_electronique=1;196;oui;
+20261125T105600-d2e81d;2026-11-25T10:56:00+01:00;u-8c3d97;dossier-competences;1.2.0;1;;84;oui;
+20261126T090600-13ad82;2026-11-26T09:06:00+01:00;u-9b5148;controle-factures;1.1.0;9;calcul_tva=1|mention_293b=2|tjm_bdc=1;214;oui;
+20261127T093700-867b16;2026-11-27T09:37:00+01:00;u-b515a6;dossier-competences;1.2.0;1;;184;non;trop générique, pas adapté au client
+20261127T171000-2ba009;2026-11-27T17:10:00+01:00;u-9b5148;controle-factures;1.1.0;3;doublon=1|mention_facturation_electronique=1;179;non;factures PDF non prises en charge
+20261130T101900-d57470;2026-11-30T10:19:00+01:00;u-9b5148;controle-factures;1.1.0;10;injection=1|mention_facturation_electronique=1;229;;
+20261130T114500-1dddfd;2026-11-30T11:45:00+01:00;u-954ccd;dossier-competences;1.2.0;1;;106;;
+20261130T124200-9cfcde;2026-11-30T12:42:00+01:00;u-954ccd;dossier-competences;1.2.0;1;;192;oui;
+20261130T152600-60f311;2026-11-30T15:26:00+01:00;u-954ccd;controle-factures;1.1.0;9;doublon=1|mention_facturation_electronique=1|tjm_bdc=2;158;oui;
+20261201T133600-0a6f8b;2026-12-01T13:36:00+01:00;u-b515a6;dossier-competences;1.2.0;1;;171;;
+20261201T144300-98747c;2026-12-01T14:43:00+01:00;u-dfe34d;dossier-competences;1.2.0;1;;138;;
+20261202T091700-a9d793;2026-12-02T09:17:00+01:00;u-8c3d97;controle-factures;1.1.0;4;mention_facturation_electronique=1|plafond_bdc=1;91;oui;
+20261203T120100-190d3b;2026-12-03T12:01:00+01:00;u-b515a6;dossier-competences;1.2.0;1;;83;oui;
+20261203T172100-9d3e5e;2026-12-03T17:21:00+01:00;u-954ccd;dossier-competences;1.2.0;1;;42;;
+20261203T181900-ef56d2;2026-12-03T18:19:00+01:00;u-8c3d97;controle-factures;1.1.0;3;;148;oui;
+20261204T104000-bf2788;2026-12-04T10:40:00+01:00;u-954ccd;controle-factures;1.1.0;9;cra_absent=1|ecart_cra=1|mention_293b=1|mention_facturation_electronique=2|plafond_bdc=1;206;oui;
+20261204T140000-2f6465;2026-12-04T14:00:00+01:00;u-9b5148;controle-factures;1.1.0;3;ecart_cra=1;170;oui;
+20261207T120100-1b645d;2026-12-07T12:01:00+01:00;u-8c3d97;controle-factures;1.1.0;4;calcul_tva=1;129;oui;
+20261207T125600-b0dabd;2026-12-07T12:56:00+01:00;u-8c3d97;dossier-competences;1.2.0;1;;101;;
+20261207T163900-40edbb;2026-12-07T16:39:00+01:00;u-954ccd;dossier-competences;1.2.0;1;;158;oui;
+20261209T113500-e7da86;2026-12-09T11:35:00+01:00;u-dfe34d;dossier-competences;1.2.0;1;;126;oui;
+20261209T113600-87b8f8;2026-12-09T11:36:00+01:00;u-dfe34d;dossier-competences;1.2.0;1;;99;non;trop générique, pas adapté au client
+20261209T133000-15b0cf;2026-12-09T13:30:00+01:00;u-dfe34d;dossier-competences;1.2.0;1;;133;;
+20261210T124300-1344f8;2026-12-10T12:43:00+01:00;u-9b5148;controle-factures;1.1.0;6;ecart_cra=1|mention_facturation_electronique=2;236;oui;
+20261210T142900-b72d93;2026-12-10T14:29:00+01:00;u-b515a6;dossier-competences;1.2.0;1;;65;;
+20261210T160300-26f3ff;2026-12-10T16:03:00+01:00;u-9b5148;controle-factures;1.1.0;7;ecart_cra=1|mention_facturation_electronique=4;148;;
+20261210T164100-f693dd;2026-12-10T16:41:00+01:00;u-9b5148;controle-factures;1.1.0;11;doublon=1|ecart_cra=1|mention_facturation_electronique=2|tjm_bdc=1;188;;
+@@JOURNAL-FIN@@</script>
+
+<script>
+(function () {
+  "use strict";
+
+  var ENTETE = ["id_execution", "horodatage", "utilisateur", "skill", "version", "nb_elements",
+                "anomalies", "duree_s", "retour_utile", "motif"];
+
+  var LIBELLES_ANOMALIES = {
+    fichier_illisible: "Fichier illisible", bdc_inconnu: "Bon de commande introuvable",
+    tjm_bdc: "TJM différent du BDC", plafond_bdc: "Plafond du BDC dépassé", periode_bdc: "Période hors BDC",
+    ecart_cra: "Jours facturés > CRA", sous_facturation: "Jours facturés < CRA", cra_absent: "CRA absent ou non validé",
+    calcul_ht: "Montant HT incohérent", calcul_tva: "TVA incohérente", mention_293b: "Mention 293 B absente",
+    calcul_ttc: "Montant TTC incohérent", mention_manquante: "Mention obligatoire absente",
+    identite: "Identité incohérente", mention_facturation_electronique: "Mention facturation électronique",
+    doublon: "Doublon", injection: "Tentative d'injection"
+  };
+
+  // Thèmes de motifs : [nom, mots-clés (sans accents, minuscules)]. Ordre = priorité.
+  var THEMES_MOTIFS = [
+    ["Format de fichier non pris en charge", ["pdf", "scan", "non pris en charge", "non prises en charge", "format de fichier"]],
+    ["Mise en forme à reprendre", ["mise en page", "mise en forme", "word", "modele maison", "police"]],
+    ["Résultat erroné ou incomplet", ["faux positif", "erreur", "errone", "incorrect", "a tort", "oubli", "manque", "incomplet"]],
+    ["Trop long à lire", ["trop long", "long a relire", "verbeux", "trop de texte", "lisible"]],
+    ["Trop d'étapes ou trop lent", ["redeposer", "recharger", "etape", "lent", "lenteur", "temps", "a chaque fois"]],
+    ["Pas adapté au besoin", ["generique", "pas adapte", "inutile", "pas besoin", "hors sujet"]]
+  ];
+  var THEME_AUTRE = "Autre";
+
+  var MOIS = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
+  var NF = new Intl.NumberFormat("fr-FR");
+  var etat = { lignes: [], skills: [], filtre: "tous", source: "fictif", nomFichier: "" };
+
+  // ------------------------------------------------------------------ outils
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+  function normaliser(s) {
+    return String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+  }
+  function pct(x) { return x === null || isNaN(x) ? "—" : Math.round(x * 100) + " %"; }
+  function el(tag, attrs, texte) {
+    var e = document.createElement(tag);
+    if (attrs) Object.keys(attrs).forEach(function (k) { e.setAttribute(k, attrs[k]); });
+    if (texte !== undefined) e.textContent = texte;
+    return e;
+  }
+  function couleurSkill(skill) {
+    var i = etat.skills.indexOf(skill);
+    return i >= 0 && i < 8 ? "var(--serie-" + (i + 1) + ")" : "var(--serie-autre)";
+  }
+  function theme(motif) {
+    var t = normaliser(motif);
+    for (var i = 0; i < THEMES_MOTIFS.length; i++) {
+      for (var j = 0; j < THEMES_MOTIFS[i][1].length; j++) {
+        if (t.indexOf(THEMES_MOTIFS[i][1][j]) >= 0) return THEMES_MOTIFS[i][0];
+      }
+    }
+    return THEME_AUTRE;
+  }
+
+  // ------------------------------------------------------------- dates
+  function lundi(jour) {
+    var d = new Date(jour + "T00:00:00Z");
+    d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7));
+    return d.toISOString().slice(0, 10);
+  }
+  function numeroSemaine(lundiIso) {
+    var jeudi = new Date(lundiIso + "T00:00:00Z");
+    jeudi.setUTCDate(jeudi.getUTCDate() + 3);
+    var jan4 = new Date(Date.UTC(jeudi.getUTCFullYear(), 0, 4));
+    var jeudi1 = new Date(jan4);
+    jeudi1.setUTCDate(jan4.getUTCDate() - ((jan4.getUTCDay() + 6) % 7) + 3);
+    return 1 + Math.round((jeudi - jeudi1) / (7 * 864e5));
+  }
+  function dateCourte(iso) {
+    var d = new Date(iso + "T00:00:00Z");
+    return d.getUTCDate() + " " + MOIS[d.getUTCMonth()];
+  }
+  function semaines() {
+    if (!etat.lignes.length) return [];
+    var res = [], d = new Date(etat.lignes[0].lundi + "T00:00:00Z");
+    var fin = etat.lignes[etat.lignes.length - 1].lundi;
+    while (d.toISOString().slice(0, 10) <= fin) {
+      res.push(d.toISOString().slice(0, 10));
+      d.setUTCDate(d.getUTCDate() + 7);
+    }
+    return res;
+  }
+  function libSemaine(s) { return "S" + numeroSemaine(s); }
+  function titreSemaine(s) { return "Semaine " + numeroSemaine(s) + " (du " + dateCourte(s) + ")"; }
+
+  // ------------------------------------------------------------- lecture CSV
+  function lireCSV(texte) {
+    texte = texte.replace(/^﻿/, "");
+    var lignes = [], champ = "", ligne = [], guill = false;
+    for (var i = 0; i < texte.length; i++) {
+      var c = texte[i];
+      if (guill) {
+        if (c === '"') { if (texte[i + 1] === '"') { champ += '"'; i++; } else { guill = false; } }
+        else { champ += c; }
+      } else if (c === '"') { guill = true; }
+      else if (c === ";") { ligne.push(champ); champ = ""; }
+      else if (c === "\n" || c === "\r") {
+        if (c === "\r" && texte[i + 1] === "\n") i++;
+        ligne.push(champ); champ = "";
+        if (ligne.length > 1 || ligne[0] !== "") lignes.push(ligne);
+        ligne = [];
+      } else { champ += c; }
+    }
+    if (champ !== "" || ligne.length) { ligne.push(champ); lignes.push(ligne); }
+    return lignes;
+  }
+
+  function preparer(texte) {
+    var brut = lireCSV(texte).filter(function (l) { return !(l.length === 1 && /^@@/.test(l[0].trim())); });
+    if (!brut.length) throw new Error("fichier vide");
+    var entete = brut[0].map(function (s) { return s.trim(); });
+    if (entete.join(";") !== ENTETE.join(";")) {
+      throw new Error("en-tête inattendu. Attendu : " + ENTETE.join(";"));
+    }
+    var res = [];
+    brut.slice(1).forEach(function (l) {
+      if (l.length < ENTETE.length) return;
+      var o = {};
+      ENTETE.forEach(function (k, i) { o[k] = (l[i] || "").trim(); });
+      var jour = o.horodatage.slice(0, 10);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(jour) || !o.skill) return;
+      o.jour = jour;
+      o.lundi = lundi(jour);
+      o.anom = {};
+      o.anomalies.split("|").forEach(function (p) {
+        var kv = p.split("=");
+        if (kv[0] && /^\d+$/.test(kv[1] || "")) o.anom[kv[0]] = (o.anom[kv[0]] || 0) + Number(kv[1]);
+      });
+      o.motif = o.motif.replace(/^'(?=[=+\-@])/, "");
+      o.retour_utile = o.retour_utile.toLowerCase();
+      res.push(o);
+    });
+    if (!res.length) throw new Error("aucune ligne exploitable");
+    res.sort(function (a, b) { return a.horodatage < b.horodatage ? -1 : a.horodatage > b.horodatage ? 1 : 0; });
+    return res;
+  }
+
+  function installer(lignes, source, nom) {
+    etat.lignes = lignes;
+    etat.source = source;
+    etat.nomFichier = nom || "";
+    etat.skills = Array.from(new Set(lignes.map(function (l) { return l.skill; }))).sort();
+    if (etat.filtre !== "tous" && etat.skills.indexOf(etat.filtre) < 0) etat.filtre = "tous";
+    rendre();
+  }
+
+  // ------------------------------------------------------------- infobulle
+  var bulle = document.getElementById("infobulle");
+  function montrer(ev, titre, lignes) {
+    bulle.replaceChildren();
+    bulle.appendChild(el("strong", null, titre));
+    lignes.forEach(function (l) {
+      var d = el("div");
+      if (l.couleur) {
+        var p = el("span", { "class": "pastille" });
+        p.style.background = l.couleur;
+        d.appendChild(p);
+      }
+      d.appendChild(document.createTextNode(l.texte));
+      bulle.appendChild(d);
+    });
+    bulle.hidden = false;
+    placer(ev);
+  }
+  function placer(ev) {
+    var x, y;
+    if (ev.type.indexOf("mouse") === 0) { x = ev.clientX; y = ev.clientY; }
+    else { var r = ev.target.getBoundingClientRect(); x = r.left + r.width / 2; y = r.top + 10; }
+    var bw = bulle.offsetWidth, bh = bulle.offsetHeight;
+    var gauche = x + 14, haut = y - bh - 10;
+    if (gauche + bw > window.innerWidth - 8) gauche = x - bw - 14;
+    if (haut < 8) haut = y + 18;
+    bulle.style.left = (gauche + window.scrollX) + "px";
+    bulle.style.top = (haut + window.scrollY) + "px";
+  }
+  function cacher() { bulle.hidden = true; }
+  function brancher(conteneur, contenu, auSurvol) {
+    conteneur.querySelectorAll("[data-z]").forEach(function (z) {
+      var i = z.getAttribute("data-z");
+      function voir(ev) { var c = contenu(i); montrer(ev, c.titre, c.lignes); if (auSurvol) auSurvol(i); }
+      z.addEventListener("mouseenter", voir);
+      z.addEventListener("focus", voir);
+      z.addEventListener("mousemove", placer);
+      z.addEventListener("mouseleave", function () { cacher(); if (auSurvol) auSurvol(null); });
+      z.addEventListener("blur", function () { cacher(); if (auSurvol) auSurvol(null); });
+    });
+  }
+
+  // ------------------------------------------------------------- échelles
+  function graduations(max, pourcentage) {
+    if (pourcentage) return [0, 0.25, 0.5, 0.75, 1];
+    if (max <= 0) return [0, 1];
+    var brut = max / 4, p = Math.pow(10, Math.floor(Math.log10(brut))), pas = p;
+    [1, 2, 5, 10].some(function (m) { pas = m * p; return m * p >= brut; });
+    pas = Math.max(1, pas);
+    var res = [];
+    for (var v = 0; v < max + pas; v += pas) { res.push(v); if (v >= max) break; }
+    return res;
+  }
+
+  function legende(conteneur, items, forme) {
+    conteneur.replaceChildren();
+    items.forEach(function (it) {
+      var c = el("span", { "class": "cle" });
+      var marque = el("span", { "class": forme === "trait" ? "trait" : "pastille" });
+      marque.style.background = it.couleur;
+      c.appendChild(marque);
+      c.appendChild(document.createTextNode(it.nom));
+      conteneur.appendChild(c);
+    });
+  }
+
+  function tableau(conteneur, entetes, lignes) {
+    var t = el("table"), tr = el("tr");
+    entetes.forEach(function (h) { tr.appendChild(el("th", { scope: "col" }, h)); });
+    var thead = el("thead"); thead.appendChild(tr); t.appendChild(thead);
+    var tb = el("tbody");
+    lignes.forEach(function (l) {
+      var r = el("tr");
+      l.forEach(function (v) { r.appendChild(el("td", null, v)); });
+      tb.appendChild(r);
+    });
+    t.appendChild(tb);
+    conteneur.replaceChildren(t);
+  }
+
+  function rondHaut(x, y, w, h, r) {
+    r = Math.min(r, h, w / 2);
+    return "M" + x + "," + (y + h) + "V" + (y + r) + "Q" + x + "," + y + " " + (x + r) + "," + y +
+      "H" + (x + w - r) + "Q" + (x + w) + "," + y + " " + (x + w) + "," + (y + r) + "V" + (y + h) + "Z";
+  }
+  function rondDroit(x, y, w, h, r) {
+    r = Math.min(r, w, h / 2);
+    return "M" + x + "," + y + "H" + (x + w - r) + "Q" + (x + w) + "," + y + " " + (x + w) + "," + (y + r) +
+      "V" + (y + h - r) + "Q" + (x + w) + "," + (y + h) + " " + (x + w - r) + "," + (y + h) + "H" + x + "Z";
+  }
+
+  // ------------------------------------------------------------- graphiques
+  // Lignes : séries = [{nom, couleur, valeurs[] (null = pas de donnée)}]
+  function graphiqueLignes(carte, o) {
+    var W = 560, H = 250, m = { g: 40, d: 132, h: 24, b: 30 };
+    var pw = W - m.g - m.d, ph = H - m.h - m.b, n = o.semaines.length;
+    var max = 0;
+    o.series.forEach(function (s) { s.valeurs.forEach(function (v) { if (v !== null && v > max) max = v; }); });
+    var g = graduations(max, o.pourcentage), haut = g[g.length - 1] || 1;
+    function x(i) { return m.g + (n === 1 ? pw / 2 : i * pw / (n - 1)); }
+    function y(v) { return m.h + ph - (v / haut) * ph; }
+    var fmt = o.pourcentage ? pct : function (v) { return NF.format(v); };
+    var s = '<svg viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="' + esc(o.aria) + '">';
+    g.forEach(function (t) {
+      s += '<line class="ligne-grille" x1="' + m.g + '" x2="' + (m.g + pw) + '" y1="' + y(t) + '" y2="' + y(t) + '"/>';
+      s += '<text class="axe" x="' + (m.g - 6) + '" y="' + (y(t) + 4) + '" text-anchor="end">' + esc(fmt(t)) + "</text>";
+    });
+    s += '<line class="ligne-axe" x1="' + m.g + '" x2="' + (m.g + pw) + '" y1="' + y(0) + '" y2="' + y(0) + '"/>';
+    var pasEtiq = n > 12 ? 2 : 1;
+    o.semaines.forEach(function (sem, i) {
+      if (i % pasEtiq === 0) s += '<text class="axe" x="' + x(i) + '" y="' + (H - 10) + '" text-anchor="middle">' + esc(libSemaine(sem)) + "</text>";
+    });
+    (o.refs || []).forEach(function (r, k) {
+      var xr = x(r.index);
+      s += '<line class="ligne-ref" x1="' + xr + '" x2="' + xr + '" y1="' + m.h + '" y2="' + y(0) + '"/>';
+      var fin = xr > m.g + pw * 0.6;
+      s += '<text class="etiquette-2" x="' + (xr + (fin ? -4 : 4)) + '" y="' + (m.h - 8 - k * 12) + '" text-anchor="' + (fin ? "end" : "start") + '">' + esc(r.libelle) + "</text>";
+    });
+    s += '<line class="curseur" x1="0" x2="0" y1="' + m.h + '" y2="' + y(0) + '" visibility="hidden"/>';
+    var fins = [];
+    o.series.forEach(function (se) {
+      var d = "", ouvert = false, dernier = -1;
+      se.valeurs.forEach(function (v, i) {
+        if (v === null) { ouvert = false; return; }
+        d += (ouvert ? "L" : "M") + x(i).toFixed(1) + "," + y(v).toFixed(1);
+        ouvert = true; dernier = i;
+      });
+      s += '<path d="' + d + '" fill="none" stroke="' + se.couleur + '" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>';
+      se.valeurs.forEach(function (v, i) {
+        if (v === null) return;
+        var seul = (i === 0 || se.valeurs[i - 1] === null) && (i === n - 1 || se.valeurs[i + 1] === null);
+        if (seul && i !== dernier) s += '<circle cx="' + x(i) + '" cy="' + y(v) + '" r="3" fill="' + se.couleur + '"/>';
+      });
+      if (dernier >= 0) {
+        var v = se.valeurs[dernier];
+        s += '<circle cx="' + x(dernier) + '" cy="' + y(v) + '" r="4" fill="' + se.couleur + '" stroke="var(--surface-1)" stroke-width="2"/>';
+        fins.push({ x: x(dernier), y: y(v), texte: se.nom + " · " + fmt(v) });
+      }
+    });
+    fins.sort(function (a, b) { return a.y - b.y; });
+    var serre = fins.some(function (f, i) { return i > 0 && f.y - fins[i - 1].y < 15; });
+    if (!serre) {
+      fins.forEach(function (f) {
+        s += '<text class="etiquette" x="' + (f.x + 9) + '" y="' + (f.y + 4) + '">' + esc(f.texte) + "</text>";
+      });
+    }
+    o.semaines.forEach(function (sem, i) {
+      var x0 = n === 1 ? m.g : (i === 0 ? m.g : (x(i - 1) + x(i)) / 2);
+      var x1 = n === 1 ? m.g + pw : (i === n - 1 ? m.g + pw : (x(i) + x(i + 1)) / 2);
+      s += '<rect class="zone" data-z="' + i + '" tabindex="0" x="' + x0 + '" y="' + m.h + '" width="' + (x1 - x0) + '" height="' + ph +
+        '" aria-label="' + esc(titreSemaine(sem)) + '"/>';
+    });
+    s += "</svg>";
+    var zone = carte.querySelector(".graphe");
+    zone.innerHTML = s;
+    var curseur = zone.querySelector(".curseur");
+    brancher(zone, function (i) {
+      i = Number(i);
+      return {
+        titre: titreSemaine(o.semaines[i]),
+        lignes: o.series.map(function (se) {
+          return { couleur: se.couleur, texte: se.nom + " : " + (se.valeurs[i] === null ? "pas de donnée" : fmt(se.valeurs[i])) + (se.details ? se.details(i) : "") };
+        })
+      };
+    }, function (i) {
+      if (i === null) { curseur.setAttribute("visibility", "hidden"); return; }
+      var xi = x(Number(i));
+      curseur.setAttribute("x1", xi); curseur.setAttribute("x2", xi); curseur.setAttribute("visibility", "visible");
+    });
+    legende(carte.querySelector(".legende"), o.series.length >= 2 ? o.series : [], "trait");
+  }
+
+  // Colonnes empilées : séries = [{nom, couleur, valeurs[]}]
+  function graphiqueColonnes(carte, o) {
+    var W = 560, H = 250, m = { g: 40, d: 16, h: 24, b: 30 };
+    var pw = W - m.g - m.d, ph = H - m.h - m.b, n = o.semaines.length;
+    var totaux = o.semaines.map(function (_, i) {
+      return o.series.reduce(function (a, se) { return a + se.valeurs[i]; }, 0);
+    });
+    var g = graduations(Math.max.apply(null, totaux.concat([0]))), haut = g[g.length - 1] || 1;
+    function y(v) { return m.h + ph - (v / haut) * ph; }
+    var bande = pw / n, larg = Math.min(24, bande * 0.6);
+    var s = '<svg viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="' + esc(o.aria) + '">';
+    g.forEach(function (t) {
+      s += '<line class="ligne-grille" x1="' + m.g + '" x2="' + (m.g + pw) + '" y1="' + y(t) + '" y2="' + y(t) + '"/>';
+      s += '<text class="axe" x="' + (m.g - 6) + '" y="' + (y(t) + 4) + '" text-anchor="end">' + NF.format(t) + "</text>";
+    });
+    o.semaines.forEach(function (sem, i) {
+      var cx = m.g + bande * (i + 0.5), x0 = cx - larg / 2, base = y(0), dessines = [];
+      o.series.forEach(function (se) { if (se.valeurs[i] > 0) dessines.push(se); });
+      dessines.forEach(function (se, k) {
+        var h = (se.valeurs[i] / haut) * ph, haut_seg = base - h, hauteur = h - (k > 0 ? 2 : 0);
+        if (hauteur > 0) {
+          if (k === dessines.length - 1) s += '<path d="' + rondHaut(x0, haut_seg, larg, hauteur, 4) + '" fill="' + se.couleur + '"/>';
+          else s += '<rect x="' + x0 + '" y="' + haut_seg + '" width="' + larg + '" height="' + hauteur + '" fill="' + se.couleur + '"/>';
+        }
+        base = haut_seg;
+      });
+      if (totaux[i] > 0) s += '<text class="etiquette-2" x="' + cx + '" y="' + (y(totaux[i]) - 6) + '" text-anchor="middle">' + NF.format(totaux[i]) + "</text>";
+      s += '<text class="axe" x="' + cx + '" y="' + (H - 10) + '" text-anchor="middle">' + esc(libSemaine(sem)) + "</text>";
+      s += '<rect class="zone" data-z="' + i + '" tabindex="0" x="' + (m.g + bande * i) + '" y="' + m.h + '" width="' + bande + '" height="' + ph +
+        '" aria-label="' + esc(titreSemaine(sem)) + '"/>';
+    });
+    s += '<line class="ligne-axe" x1="' + m.g + '" x2="' + (m.g + pw) + '" y1="' + y(0) + '" y2="' + y(0) + '"/>';
+    s += "</svg>";
+    var zone = carte.querySelector(".graphe");
+    zone.innerHTML = s;
+    brancher(zone, function (i) {
+      i = Number(i);
+      return {
+        titre: titreSemaine(o.semaines[i]) + " — " + NF.format(totaux[i]) + " au total",
+        lignes: o.series.map(function (se) { return { couleur: se.couleur, texte: se.nom + " : " + NF.format(se.valeurs[i]) }; })
+      };
+    });
+    legende(carte.querySelector(".legende"), o.series.length >= 2 ? o.series : [], "pastille");
+  }
+
+  // Barres horizontales empilées : categories = [{nom, valeurs[] par série}]
+  function graphiqueBarres(carte, o) {
+    var zone = carte.querySelector(".graphe");
+    var leg = carte.querySelector(".legende");
+    if (!o.categories.length) {
+      zone.replaceChildren(el("p", { "class": "vide" }, o.vide));
+      leg.replaceChildren();
+      return;
+    }
+    var W = 560, ligne = 30, ep = 16, gauche = 250, droite = 40, m = { h: 6, b: 6 };
+    var H = m.h + o.categories.length * ligne + m.b, pw = W - gauche - droite;
+    var totaux = o.categories.map(function (c) { return c.valeurs.reduce(function (a, b) { return a + b; }, 0); });
+    var max = Math.max.apply(null, totaux.concat([1]));
+    var s = '<svg viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="' + esc(o.aria) + '">';
+    o.categories.forEach(function (c, r) {
+      var yc = m.h + r * ligne + ligne / 2, y0 = yc - ep / 2, x = gauche;
+      var nom = c.nom.length > 38 ? c.nom.slice(0, 37) + "…" : c.nom;
+      s += '<text class="etiquette" x="' + (gauche - 10) + '" y="' + (yc + 4) + '" text-anchor="end">' + esc(nom) + "<title>" + esc(c.nom) + "</title></text>";
+      var dessines = [];
+      c.valeurs.forEach(function (v, k) { if (v > 0) dessines.push(k); });
+      dessines.forEach(function (k, j) {
+        var w = (c.valeurs[k] / max) * pw, larg = w - (j < dessines.length - 1 ? 2 : 0), coul = o.series[k].couleur;
+        if (larg > 0) {
+          if (j === dessines.length - 1) s += '<path d="' + rondDroit(x, y0, larg, ep, 4) + '" fill="' + coul + '"/>';
+          else s += '<rect x="' + x + '" y="' + y0 + '" width="' + larg + '" height="' + ep + '" fill="' + coul + '"/>';
+        }
+        x += w;
+      });
+      s += '<text class="etiquette-2" x="' + (x + 6) + '" y="' + (yc + 4) + '">' + NF.format(totaux[r]) + "</text>";
+      s += '<rect class="zone" data-z="' + r + '" tabindex="0" x="0" y="' + (yc - ligne / 2) + '" width="' + W + '" height="' + ligne +
+        '" aria-label="' + esc(c.nom + " : " + totaux[r]) + '"/>';
+    });
+    s += '<line class="ligne-axe" x1="' + gauche + '" x2="' + gauche + '" y1="' + m.h + '" y2="' + (H - m.b) + '"/>';
+    s += "</svg>";
+    zone.innerHTML = s;
+    brancher(zone, function (r) {
+      var c = o.categories[Number(r)];
+      return {
+        titre: c.nom + " — " + NF.format(totaux[Number(r)]),
+        lignes: o.series.map(function (se, k) { return { couleur: se.couleur, texte: se.nom + " : " + NF.format(c.valeurs[k]) }; })
+          .filter(function (l, k) { return c.valeurs[k] > 0; }).concat(c.exemple ? [{ texte: "Exemple : « " + c.exemple + " »" }] : [])
+      };
+    });
+    var visibles = o.series.filter(function (se, k) { return o.categories.some(function (c) { return c.valeurs[k] > 0; }); });
+    if (visibles.length >= 2) legende(leg, visibles, "pastille"); else leg.replaceChildren();
+  }
+
+  // ------------------------------------------------------------- rendu
+  function lignesFiltrees() {
+    return etat.filtre === "tous" ? etat.lignes : etat.lignes.filter(function (l) { return l.skill === etat.filtre; });
+  }
+  function skillsVisibles() { return etat.filtre === "tous" ? etat.skills : [etat.filtre]; }
+  function aRepondu(l) { return l.retour_utile === "oui" || l.retour_utile === "non"; }
+
+  function rendreFiltres() {
+    var c = document.getElementById("filtre-skill");
+    c.replaceChildren();
+    ["tous"].concat(etat.skills).forEach(function (sk) {
+      var b = el("button", { type: "button", role: "radio", "aria-checked": String(etat.filtre === sk) }, sk === "tous" ? "Tous les skills" : sk);
+      b.addEventListener("click", function () { etat.filtre = sk; rendre(); });
+      c.appendChild(b);
+    });
+  }
+
+  function rendreSource(S) {
+    var util = new Set(etat.lignes.map(function (l) { return l.utilisateur; }).filter(function (u) { return u && u !== "anonyme"; }));
+    var txt = (etat.source === "fictif" ? "Journal fictif embarqué" : "Journal chargé : " + etat.nomFichier) +
+      " · " + NF.format(etat.lignes.length) + " exécution" + (etat.lignes.length > 1 ? "s" : "") + " · " + S.length + " semaine" + (S.length > 1 ? "s" : "") + " · " +
+      util.size + " utilisateurs pseudonymisés · " + etat.skills.length + " skill" + (etat.skills.length > 1 ? "s" : "") +
+      " · du " + dateCourte(etat.lignes[0].jour) + " au " + dateCourte(etat.lignes[etat.lignes.length - 1].jour) + " " +
+      etat.lignes[etat.lignes.length - 1].jour.slice(0, 4);
+    document.getElementById("source").textContent = txt;
+    document.getElementById("bandeau").hidden = etat.source !== "fictif";
+    document.getElementById("reinit").hidden = etat.source === "fictif";
+  }
+
+  function tuile(libelle, valeur, detail, delta) {
+    var t = el("div", { "class": "carte kpi" });
+    t.appendChild(el("div", { "class": "libelle" }, libelle));
+    t.appendChild(el("div", { "class": "valeur" }, valeur));
+    t.appendChild(el("div", { "class": "detail" }, detail));
+    if (delta) t.appendChild(el("div", { "class": "delta " + delta.sens }, delta.texte));
+    return t;
+  }
+  function evolution(avant, apres, moitie) {
+    if (avant === null || apres === null || isNaN(avant) || isNaN(apres)) return null;
+    var pts = Math.round((apres - avant) * 100);
+    var sens = pts > 0 ? "hausse" : pts < 0 ? "baisse" : "stable";
+    var fleche = pts > 0 ? "▲ +" : pts < 0 ? "▼ −" : "= ";
+    return { sens: sens, texte: fleche + Math.abs(pts) + " pts : " + moitie + " dernières semaines vs " + moitie + " premières" };
+  }
+
+  function rendreKpis(L, S) {
+    var c = document.getElementById("kpis");
+    c.replaceChildren();
+    var reps = L.filter(aRepondu), oui = reps.filter(function (l) { return l.retour_utile === "oui"; }).length;
+    var derniere = S[S.length - 1];
+    function actifs(lignes) {
+      return new Set(lignes.map(function (l) { return l.utilisateur; }).filter(function (u) { return u && u !== "anonyme"; })).size;
+    }
+    var moitie = Math.floor(S.length / 2), deltaRet = null, deltaUt = null;
+    if (moitie >= 1) {
+      var A = L.filter(function (l) { return l.lundi < S[moitie]; }), B = L.filter(function (l) { return l.lundi >= S[S.length - moitie]; });
+      var rA = A.filter(aRepondu), rB = B.filter(aRepondu);
+      deltaRet = evolution(A.length ? rA.length / A.length : null, B.length ? rB.length / B.length : null, moitie);
+      deltaUt = evolution(rA.length ? rA.filter(function (l) { return l.retour_utile === "oui"; }).length / rA.length : null,
+                          rB.length ? rB.filter(function (l) { return l.retour_utile === "oui"; }).length / rB.length : null, moitie);
+    }
+    c.appendChild(tuile("Exécutions", NF.format(L.length), "sur " + S.length + " semaine" + (S.length > 1 ? "s" : "")));
+    c.appendChild(tuile("Utilisateurs actifs, dernière semaine", NF.format(actifs(L.filter(function (l) { return l.lundi === derniere; }))),
+      NF.format(actifs(L)) + " utilisateur(s) distinct(s) sur la période"));
+    c.appendChild(tuile("Taux de retour", pct(L.length ? reps.length / L.length : null),
+      NF.format(reps.length) + " réponses sur " + NF.format(L.length) + " exécutions", deltaRet));
+    c.appendChild(tuile("Part « utile »", pct(reps.length ? oui / reps.length : null),
+      NF.format(oui) + " « oui » sur " + NF.format(reps.length) + " réponses", deltaUt));
+  }
+
+  function rendreATraiter(L) {
+    var c = document.getElementById("a-traiter");
+    c.replaceChildren();
+    if (!L.length) return;
+    var fin = new Date(L[L.length - 1].jour + "T00:00:00Z");
+    var debut = new Date(fin); debut.setUTCDate(debut.getUTCDate() - 27);
+    var dIso = debut.toISOString().slice(0, 10);
+    var groupes = {};
+    L.forEach(function (l) {
+      if (l.retour_utile !== "non" || !l.motif || l.jour < dIso) return;
+      var t = theme(l.motif);
+      var g = groupes[t] || (groupes[t] = { nom: t, n: 0, skills: new Set(), dernier: "", exemple: "" });
+      g.n++; g.skills.add(l.skill);
+      if (l.horodatage >= g.dernier) { g.dernier = l.horodatage; g.exemple = l.motif; }
+    });
+    var top = Object.keys(groupes).map(function (k) { return groupes[k]; })
+      .sort(function (a, b) { return b.n - a.n || (b.dernier > a.dernier ? 1 : -1); }).slice(0, 3);
+    if (!top.length) {
+      c.appendChild(el("p", { "class": "vide" }, "Aucun motif « non utile » sur les 4 dernières semaines."));
+      return;
+    }
+    var ol = el("ol");
+    top.forEach(function (g, i) {
+      var li = el("li");
+      li.appendChild(el("span", { "class": "rang", "aria-hidden": "true" }, String(i + 1)));
+      li.appendChild(el("span", { "class": "titre" }, g.nom));
+      li.appendChild(el("span", { "class": "meta" }, g.n + " réponse" + (g.n > 1 ? "s" : "") + " « non » · " + Array.from(g.skills).sort().join(", ")));
+      var p = el("span"); p.appendChild(el("q", null, g.exemple));
+      li.appendChild(p);
+      ol.appendChild(li);
+    });
+    c.appendChild(ol);
+  }
+
+  function parSemaine(L, S, fn) {
+    var idx = {}; S.forEach(function (s, i) { idx[s] = i; });
+    var res = S.map(function () { return []; });
+    L.forEach(function (l) { if (idx[l.lundi] !== undefined) res[idx[l.lundi]].push(l); });
+    return res.map(fn);
+  }
+
+  function rendreActifs(L, S) {
+    var carte = document.getElementById("c-actifs");
+    var series = skillsVisibles().map(function (sk) {
+      return {
+        nom: sk, couleur: couleurSkill(sk),
+        valeurs: parSemaine(L.filter(function (l) { return l.skill === sk; }), S, function (ls) {
+          return new Set(ls.map(function (l) { return l.utilisateur; }).filter(function (u) { return u && u !== "anonyme"; })).size;
+        })
+      };
+    });
+    graphiqueLignes(carte, { semaines: S, series: series, aria: "Utilisateurs actifs par semaine et par skill" });
+    tableau(carte.querySelector(".table"), ["Semaine"].concat(series.map(function (s) { return s.nom; })),
+      S.map(function (s, i) { return [titreSemaine(s)].concat(series.map(function (se) { return NF.format(se.valeurs[i]); })); }));
+  }
+
+  function rendreExecutions(L, S) {
+    var carte = document.getElementById("c-executions");
+    var series = skillsVisibles().map(function (sk) {
+      return { nom: sk, couleur: couleurSkill(sk),
+        valeurs: parSemaine(L.filter(function (l) { return l.skill === sk; }), S, function (ls) { return ls.length; }) };
+    });
+    graphiqueColonnes(carte, { semaines: S, series: series, aria: "Exécutions par semaine et par skill" });
+    tableau(carte.querySelector(".table"), ["Semaine"].concat(series.map(function (s) { return s.nom; })).concat(["Total"]),
+      S.map(function (s, i) {
+        var tot = series.reduce(function (a, se) { return a + se.valeurs[i]; }, 0);
+        return [titreSemaine(s)].concat(series.map(function (se) { return NF.format(se.valeurs[i]); })).concat([NF.format(tot)]);
+      }));
+  }
+
+  function rendreRetours(L, S) {
+    var carte = document.getElementById("c-retours");
+    var stats = parSemaine(L, S, function (ls) {
+      var r = ls.filter(aRepondu), o = r.filter(function (l) { return l.retour_utile === "oui"; }).length;
+      return { n: ls.length, r: r.length, oui: o };
+    });
+    var series = [
+      { nom: "Taux de retour", couleur: "var(--serie-3)",
+        valeurs: stats.map(function (st) { return st.n ? st.r / st.n : null; }),
+        details: function (i) { return " (" + stats[i].r + " / " + stats[i].n + ")"; } },
+      { nom: "Part « utile »", couleur: "var(--serie-4)",
+        valeurs: stats.map(function (st) { return st.r ? st.oui / st.r : null; }),
+        details: function (i) { return " (" + stats[i].oui + " / " + stats[i].r + ")"; } }
+    ];
+    // Mises en service de nouvelles versions
+    var refs = [], vues = {}, idx = {};
+    S.forEach(function (s, i) { idx[s] = i; });
+    L.forEach(function (l) {
+      var v = vues[l.skill] || (vues[l.skill] = { set: new Set() });
+      if (!v.set.has(l.version)) {
+        if (v.set.size > 0) refs.push({ index: idx[l.lundi], libelle: l.skill + " " + l.version });
+        v.set.add(l.version);
+      }
+    });
+    graphiqueLignes(carte, { semaines: S, series: series, pourcentage: true, refs: refs.slice(0, 3),
+      aria: "Taux de retour et part utile par semaine" });
+    tableau(carte.querySelector(".table"), ["Semaine", "Exécutions", "Réponses", "« oui »", "Taux de retour", "Part « utile »"],
+      S.map(function (s, i) {
+        var st = stats[i];
+        return [titreSemaine(s), NF.format(st.n), NF.format(st.r), NF.format(st.oui),
+                pct(st.n ? st.r / st.n : null), pct(st.r ? st.oui / st.r : null)];
+      }));
+  }
+
+  function rendreMotifs(L) {
+    var carte = document.getElementById("c-motifs"), sks = skillsVisibles(), groupes = {};
+    L.forEach(function (l) {
+      if (l.retour_utile !== "non") return;
+      var t = l.motif ? theme(l.motif) : "Sans motif précisé";
+      var g = groupes[t] || (groupes[t] = { nom: t, valeurs: sks.map(function () { return 0; }), exemple: "", dernier: "" });
+      var k = sks.indexOf(l.skill);
+      if (k >= 0) g.valeurs[k]++;
+      if (l.motif && l.horodatage >= g.dernier) { g.dernier = l.horodatage; g.exemple = l.motif; }
+    });
+    var cats = Object.keys(groupes).map(function (k) { return groupes[k]; }).sort(function (a, b) {
+      var ta = a.valeurs.reduce(function (x, y) { return x + y; }, 0), tb = b.valeurs.reduce(function (x, y) { return x + y; }, 0);
+      return tb - ta || a.nom.localeCompare(b.nom, "fr");
+    });
+    var series = sks.map(function (sk) { return { nom: sk, couleur: couleurSkill(sk) }; });
+    graphiqueBarres(carte, { categories: cats, series: series, vide: "Aucune réponse « non » sur la période.",
+      aria: "Motifs de non utile regroupés par thème" });
+    tableau(carte.querySelector(".table"), ["Thème"].concat(sks).concat(["Total", "Exemple récent"]),
+      cats.map(function (c) {
+        var t = c.valeurs.reduce(function (x, y) { return x + y; }, 0);
+        return [c.nom].concat(c.valeurs.map(function (v) { return NF.format(v); })).concat([NF.format(t), c.exemple]);
+      }));
+  }
+
+  function rendreAnomalies(L) {
+    var carte = document.getElementById("c-anomalies"), sks = skillsVisibles(), groupes = {};
+    L.forEach(function (l) {
+      Object.keys(l.anom).forEach(function (code) {
+        var g = groupes[code] || (groupes[code] = { code: code, nom: LIBELLES_ANOMALIES[code] || code, valeurs: sks.map(function () { return 0; }) });
+        var k = sks.indexOf(l.skill);
+        if (k >= 0) g.valeurs[k] += l.anom[code];
+      });
+    });
+    var cats = Object.keys(groupes).map(function (k) { return groupes[k]; })
+      .filter(function (c) { return c.valeurs.some(function (v) { return v > 0; }); })
+      .sort(function (a, b) {
+        var ta = a.valeurs.reduce(function (x, y) { return x + y; }, 0), tb = b.valeurs.reduce(function (x, y) { return x + y; }, 0);
+        return tb - ta || a.nom.localeCompare(b.nom, "fr");
+      });
+    var series = sks.map(function (sk) { return { nom: sk, couleur: couleurSkill(sk) }; });
+    graphiqueBarres(carte, { categories: cats, series: series,
+      vide: "Aucune anomalie enregistrée pour ce périmètre (ce skill ne contrôle pas de documents).",
+      aria: "Anomalies détectées par type" });
+    tableau(carte.querySelector(".table"), ["Type", "Code"].concat(sks).concat(["Total"]),
+      cats.map(function (c) {
+        var t = c.valeurs.reduce(function (x, y) { return x + y; }, 0);
+        return [c.nom, c.code].concat(c.valeurs.map(function (v) { return NF.format(v); })).concat([NF.format(t)]);
+      }));
+  }
+
+  function rendreThemes() {
+    tableau(document.getElementById("table-themes"), ["Thème", "Mots-clés"],
+      THEMES_MOTIFS.map(function (t) { return [t[0], t[1].join(", ")]; }).concat([[THEME_AUTRE, "aucun mot-clé reconnu"]]));
+  }
+
+  function rendre() {
+    cacher();
+    var L = lignesFiltrees(), S = semaines();
+    rendreFiltres();
+    rendreSource(S);
+    rendreKpis(L, S);
+    rendreATraiter(L);
+    rendreActifs(L, S);
+    rendreExecutions(L, S);
+    rendreRetours(L, S);
+    rendreMotifs(L);
+    rendreAnomalies(L);
+  }
+
+  // ------------------------------------------------------------- démarrage
+  var message = document.getElementById("message");
+  var fictif = preparer(document.getElementById("journal-fictif").textContent);
+  document.getElementById("fichier").addEventListener("change", function (ev) {
+    var f = ev.target.files && ev.target.files[0];
+    if (!f) return;
+    var lecteur = new FileReader();
+    lecteur.onload = function () {
+      try {
+        installer(preparer(String(lecteur.result)), "fichier", f.name);
+        message.className = ""; message.textContent = "Journal chargé localement (rien n'a été envoyé).";
+      } catch (e) {
+        message.className = "erreur"; message.textContent = "Fichier non reconnu : " + e.message;
+      }
+      ev.target.value = "";
+    };
+    lecteur.readAsText(f, "utf-8");
+  });
+  document.getElementById("reinit").addEventListener("click", function () {
+    message.className = ""; message.textContent = "";
+    installer(fictif, "fictif");
+  });
+  window.addEventListener("scroll", cacher, { passive: true });
+  // Démo guidée (demo/index.html) : la page parente envoie le journal de la session.
+  // Seuls les messages de la même origine sont acceptés ; « ajouter » complète le journal fictif.
+  window.addEventListener("message", function (ev) {
+    var d = ev.data;
+    if (ev.origin !== window.location.origin || !d || d.type !== "charger-journal") return;
+    try {
+      var lignes = preparer(String(d.csv));
+      installer(d.ajouter ? fictif.concat(lignes) : lignes, "fichier", d.nom || "journal de la démo");
+      message.className = ""; message.textContent = "Journal de la démo chargé (" + lignes.length + " exécution(s) ajoutée(s)).";
+    } catch (e) {
+      message.className = "erreur"; message.textContent = "Journal non reconnu : " + e.message;
+    }
+  });
+  rendreThemes();
+  installer(fictif, "fictif");
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,2 @@
+﻿id_execution;horodatage;utilisateur;skill;version;nb_elements;anomalies;duree_s;retour_utile;motif
+20261213T055439-fe2feb;2026-12-13T05:54:39+01:00;u-125f3f;controle-factures;1.0.0;10;calcul_tva=1|doublon=1|ecart_cra=1|injection=1|mention_293b=1|tjm_bdc=1;7;;
