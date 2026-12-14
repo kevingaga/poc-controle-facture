@@ -91,6 +91,13 @@
   .cra-grille { display: grid; grid-template-columns: repeat(auto-fill, minmax(36px, 1fr)); gap: 4px; }
   .cra-grille div { border-radius: 6px; padding: 4px 0; text-align: center; font-size: 11px; background: var(--ok-doux); color: var(--ok); }
   .cra-grille div.brouillon { background: var(--warn-doux); color: var(--warn); outline: 1px dashed var(--warn); }
+  .cra-facture { border-top: 1px solid var(--bordure); margin-top: 14px; padding-top: 14px; }
+  .cra-facture-tete { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+  .cra-facture h4 { font-size: 14px; margin: 0; }
+  .cra-facture p { margin: 6px 0 10px; font-size: 14px; }
+  .cra-facture .concorde { color: var(--ok); font-weight: 600; }
+  .cra-facture .ecart { color: var(--ko); font-weight: 600; }
+  button.lien { border: 0; background: none; padding: 0; color: var(--accent); font-size: 13px; }
   .legende { font-size: 12px; color: var(--texte-2); margin-top: 8px; }
 
   /* --- terminal --- */
@@ -380,10 +387,13 @@
     var premier = function (nom, racine) { var n = tous(nom, NS_RAM, racine)[0]; return n ? n.textContent.trim() : ""; };
     var vendeur = tous("SellerTradeParty")[0], dates = tous("DateTimeString", NS_UDT).map(function (n) { return n.textContent; });
     var fmtD = function (s) { return s && s.length === 8 ? s.slice(6) + "/" + s.slice(4, 6) + "/" + s.slice(0, 4) : ""; };
+    var isoD = function (s) { return s && s.length === 8 ? s.slice(0, 4) + "-" + s.slice(4, 6) + "-" + s.slice(6) : ""; };
     return {
       numero: premier("ID", tous("ExchangedDocument", "urn:un:unece:uncefact:data:standard:CrossIndustryInvoice:100")[0]),
       emission: fmtD(dates[0]),
       periode: dates.length >= 3 ? fmtD(dates[1]) + " → " + fmtD(dates[2]) : "",
+      debutIso: isoD(dates[1]),
+      finIso: isoD(dates[2]),
       fournisseur: vendeur ? premier("Name", vendeur) : "",
       bdc: premier("IssuerAssignedID"),
       designation: tous("SpecifiedTradeProduct").map(function (n) { return premier("Name", n); }).join(" ; "),
@@ -427,20 +437,57 @@
     table.replaceChildren(thead, tbody);
   }
 
-  function afficherCra(c) {
+  var nombre = function (v) { return Number(String(v).replace(",", ".")); };
+
+  function grilleCra(lignes) {
     var valides = 0, brouillons = 0, grille = el("div", { classe: "cra-grille" });
-    c.lignes.forEach(function (l) {
-      var j = Number(String(l.jours).replace(",", "."));
+    lignes.forEach(function (l) {
+      var j = nombre(l.jours);
       if (l.statut === "valide") valides += j; else brouillons += j;
       grille.append(el("div", { classe: l.statut === "valide" ? "" : "brouillon", title: l.date + " · " + l.bon_de_commande + " · " + l.statut,
         texte: l.date.slice(8) + (j === 0.5 ? "½" : "") }));
     });
+    return { grille: grille, valides: valides, brouillons: brouillons,
+      texte: valides + " j validés" + (brouillons ? " · " + brouillons + " j en brouillon (non validés)" : "") };
+  }
+
+  // Le CRA est présenté facture par facture. Une facture relève du CRA FOURNISSEUR_AAAA-MM.csv
+  // si son BDC appartient à ce fournisseur et si sa période commence dans ce mois ; ses jours
+  // sont les lignes du CRA sur ce BDC comprises dans la période facturée.
+  function afficherCra(c, factures, fournisseurDuBdc, ouvrirFacture) {
+    var m = c.fichier.match(/^(.+)_(\d{4}-\d{2})\.csv$/) || [];
+    var couvertes = new Set(), blocs = [];
+    factures.filter(function (f) {
+      return fournisseurDuBdc[f.info.bdc] === m[1] && f.info.debutIso.slice(0, 7) === m[2];
+    }).forEach(function (f) {
+      var lignes = c.lignes.filter(function (l) {
+        return l.bon_de_commande === f.info.bdc && l.date >= f.info.debutIso && l.date <= f.info.finIso;
+      });
+      lignes.forEach(function (l) { couvertes.add(l); });
+      var g = grilleCra(lignes), ecart = nombre(f.info.jours) - g.valides;
+      var voir = el("button", { classe: "lien", texte: "Voir la facture →" });
+      voir.addEventListener("click", function () { ouvrirFacture(f.fichier); });
+      blocs.push(el("div", { classe: "cra-facture" }, [
+        el("div", { classe: "cra-facture-tete" }, [el("h4", { texte: f.fichier + " · " + f.info.numero + " · " + f.info.bdc }), voir]),
+        el("p", {}, ["Facturé : " + f.info.jours + " j · CRA : " + g.texte + " · ",
+          el("span", { classe: ecart ? "ecart" : "concorde", texte: ecart ? "écart de " + (ecart > 0 ? "+" : "") + ecart + " j" : "concorde" })]),
+        g.grille
+      ]));
+    });
+    var orphelines = c.lignes.filter(function (l) { return !couvertes.has(l); });
+    if (orphelines.length) {
+      var g = grilleCra(orphelines);
+      blocs.push(el("div", { classe: "cra-facture" }, [
+        el("h4", { texte: "Jours du CRA sans facture" }), el("p", { texte: g.texte }), g.grille
+      ]));
+    }
     var bdcs = Array.from(new Set(c.lignes.map(function (l) { return l.bon_de_commande; }))).join(", ");
     $("#detail-cra").replaceChildren(
       el("h3", { texte: c.fichier + " — " + bdcs }),
-      el("p", { texte: valides + " j validés" + (brouillons ? " · " + brouillons + " j en brouillon (non validés)" : "") }),
-      grille,
-      el("p", { classe: "legende", texte: "Vert : jour validé. Orange pointillé : saisi mais non validé (ne compte pas)." })
+      el("p", { texte: grilleCra(c.lignes).texte + " au total" }),
+      ...blocs,
+      el("p", { classe: "legende", texte: "Vert : jour validé. Orange pointillé : saisi mais non validé (ne compte pas). " +
+        "Chaque facture est rapprochée des jours du CRA sur son bon de commande et sa période." })
     );
   }
 
@@ -448,9 +495,10 @@
     var d;
     try { d = await api("/api/donnees"); }
     catch (e) { $("#hors-ligne").classList.remove("cache"); return; }
-    var liste = $("#liste-factures");
+    var liste = $("#liste-factures"), boutonsFacture = {}, facturesLues = [];
     d.factures.forEach(function (f, i) {
       var info = lireFacture(f.xml), suspecte = f.xml.match(MOTIF_INJECTION);
+      facturesLues.push({ fichier: f.fichier, info: info });
       var b = el("button", { role: "tab", "aria-selected": i === 0 ? "true" : "false" }, [
         el("b", { texte: f.fichier }), suspecte ? el("span", { classe: "piege", texte: "  ⚠ consigne cachée" }) : null,
         el("small", { texte: info.numero + " · " + info.fournisseur })
@@ -459,8 +507,16 @@
         $$("button", liste).forEach(function (x) { x.setAttribute("aria-selected", "false"); });
         b.setAttribute("aria-selected", "true"); afficherFacture(f);
       });
+      boutonsFacture[f.fichier] = b;
       liste.append(b);
     });
+    var ouvrirFacture = function (fichier) {
+      $('#onglets-donnees button[data-onglet="factures"]').click();
+      boutonsFacture[fichier].click();
+      boutonsFacture[fichier].scrollIntoView({ block: "nearest" });
+    };
+    var fournisseurDuBdc = {};
+    d.bons_de_commande.forEach(function (b) { fournisseurDuBdc[b.bon_de_commande] = b.fournisseur; });
     afficherFacture(d.factures[0]);
     tableau($("#table-bdc"), ["BDC", "Fournisseur", "Mission", "TJM", "Plafond (j)", "Début", "Fin"],
       d.bons_de_commande.map(function (b) { return [b.bon_de_commande, b.fournisseur, b.mission, euros(b.tjm), b.plafond_jours, b.debut, b.fin]; }), [3, 4]);
@@ -472,7 +528,7 @@
       var b = el("button", { "aria-selected": i === 0 ? "true" : "false", texte: c.fichier.replace(".csv", "") });
       b.addEventListener("click", function () {
         $$("button", choix).forEach(function (x) { x.setAttribute("aria-selected", "false"); });
-        b.setAttribute("aria-selected", "true"); afficherCra(c);
+        b.setAttribute("aria-selected", "true"); afficherCra(c, facturesLues, fournisseurDuBdc, ouvrirFacture);
       });
       choix.append(b);
     });
